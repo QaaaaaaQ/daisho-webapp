@@ -12,10 +12,12 @@ const invoice = {
   items: [{ productId: 'product-puffer', name: '真河豚', qty: 1, amount: 100, taxRate: 8, taxIncluded: false, date: '2026-10-03' }],
 };
 
-test('shipping never exports using an unrelated seafood category',()=>{
+test('shipping exports as account 513, auxiliary 101 and tax B5 instead of the product category',()=>{
   const fee={id:'fee',name:'送料',category:'あんこう'};
   const doc={...invoice,items:[{productId:'fee',name:'送料',qty:1,amount:990,taxRate:10,taxIncluded:false,date:'2026-10-03'}]};
-  assert.throws(()=>pcaInvoicesToCSV([doc],[customer],[fee],'2026-10','2026-10'),/送料のPCA科目/);
+  const row=parseCsvRow(pcaInvoicesToCSV([doc],[customer],[fee],'2026-10','2026-10').trim());
+  assert.equal(row.length,45);assert.equal(row[18],'513');assert.equal(row[19],'水産売上高');assert.equal(row[20],'101');assert.equal(row[22],'B5');assert.equal(row[24],'1089');
+  assert.throws(()=>pcaInvoicesToCSV([{...doc,items:[{...doc.items[0],taxRate:8}]}],[customer],[fee],'2026-10','2026-10'),/送料の税率/);
 });
 
 function parseCsvRow(line) {

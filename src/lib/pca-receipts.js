@@ -39,7 +39,7 @@ function receiptRow(doc, line) {
   row[16] = departmentForItem(line.item);
   row[18] = SALES_ACCOUNT.code;
   row[19] = SALES_ACCOUNT.name;
-  row[20] = SALES_SUBACCOUNT_BY_CATEGORY[line.category];
+  row[20] = line.shipping ? '101' : SALES_SUBACCOUNT_BY_CATEGORY[line.category];
   row[22] = TAX_CODES[line.rate];
   row[24] = String(line.gross);
   row[25] = String(line.tax);
@@ -66,7 +66,10 @@ export function pcaReceiptsToCSV(documents, products, fromMonth, toMonth) {
       return;
     }
     const lines = items.map(item => {
-      if (isShippingItem(item, products)) throw new Error('送料のPCA科目・補助コードが未設定です。管理者に確認してください。');
+      if (isShippingItem(item, products)) {
+        if (Number(item.taxRate)!==10) throw new Error('送料の税率を10%（PCA税区分 B5）にしてください。');
+        return { item, shipping:true, date, rate:10, included:Boolean(item.taxIncluded), originalAmount:Number(item.amount), tax:0, gross:0 };
+      }
       const product = productForItem(item, products);
       if (!product?.category || !SALES_SUBACCOUNT_BY_CATEGORY[product.category]) {
         throw new Error(`商品マスターの分類またはPCA補助コードを確認できません: ${item.name || '明細'}`);

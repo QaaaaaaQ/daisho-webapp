@@ -40,6 +40,7 @@ function ProductCategory({item,index,products,onProductsChange,onItemsChange}) {
   const exact=(products||[]).filter(p=>normalizeName(p.name)===normalizeName(item.name));
   const product=(item.productId && products.find(p=>p.id===item.productId)) || (exact.length===1?exact[0]:null);
   const [category,setCategory]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  if(isShippingItem(item,products))return null;
   if(resolved?.category && SALES_SUBACCOUNT_BY_CATEGORY[resolved.category])return null;
   if(!String(item.name||'').trim())return null;
   const canCreate=!product && exact.length===0 && !item.productId;
@@ -72,11 +73,8 @@ function ProductCategory({item,index,products,onProductsChange,onItemsChange}) {
 export function PcaReadiness({doc,customers,products,onCustomersChange,onProductsChange,onItemsChange}) {
   if(!['請求書','領収書'].includes(doc.docType))return null;
   const issues=pcaInputIssues(doc,customers,products);
-  const shipping=(doc.items||[]).some(item=>isShippingItem(item,products));
-  if(!issues.length&&shipping)return <div role="status" style={box}>送料のPCA科目・補助コードが未設定です。書類の保存はできますが、PCA出力前に管理者へ確認してください。</div>;
   if(!issues.length)return <div role="status" style={{...box,background:'#f0fdf4',border:'1px solid #86efac',color:'#166534'}}>PCA出力に必要な項目を確認しました。</div>;
   return <div style={box} role="status"><strong>PCA出力のため保存前に確認</strong>
-    {shipping&&<p>送料のPCA科目・補助コードが未設定です。</p>}
     <ul style={{margin:'6px 0',paddingLeft:20}}>{issues.map((issue,index)=><li key={`${issue.code}-${issue.field}-${index}`}>{issue.message}</li>)}</ul>
     {doc.docType==='請求書'&&<CustomerCode key={doc.customer} doc={doc} customers={customers} onCustomersChange={onCustomersChange}/>}
     {(doc.items||[]).map((item,index)=>item && <ProductCategory key={`${index}-${item.productId||item.name}`} item={item} index={index} products={products} onProductsChange={onProductsChange} onItemsChange={onItemsChange}/>)}
