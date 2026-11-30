@@ -20,6 +20,7 @@ import { saveValidatedDocument } from './lib/save-document.js';
 import { alignUnitsWithMaster } from './lib/unit-matching.js';
 import { itemProductSelection } from './lib/item-product-selection.js';
 import {quantitySummary, combineInvoiceSubjects, displayInvoiceSubject} from './lib/document-summary.js';
+import {unrecordedShipmentIndexes} from './lib/unrecorded-shipment.js';
 import { pcaInputIssues } from './lib/input-quality.js';
 import { recordInputEvents, validationEvent, failureEvent } from './lib/input-events.js';
 
@@ -891,11 +892,24 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       if (validationError) { alert(validationError); return; }
       const normalized = normalizeReceiptForSave({ ...nd, items:receiptItems });
       try {
-        const updated = editTarget.id ? await db.updateDocument(editTarget.id, normalized) : await db.saveDocument(normalized,user);
+        const added=editTarget.id && editTarget.docType==='請求書' && editTarget.sourceIds?.length
+          ? unrecordedShipmentIndexes(editTarget.items,normalized.items) : [];
+        let updated;
+        if(added.length){
+          if(added.length!==1)throw new Error('追加できる未登録の出荷明細は一度に1件です。');
+          if(role!=='admin'||previewMode)throw new Error('未登録の出荷追加は管理者のみ実行できます。');
+          const line=normalized.items[added[0]], product=products.find(p=>p.id===line.productId);
+          if(!product || !line.date)throw new Error('商品マスターと出荷日を選択してください。');
+          const stock=Number(product.stock), quantity=Number(line.qty), after=stock-quantity;
+          if(!Number.isFinite(stock)||!Number.isFinite(quantity))throw new Error('在庫・出荷数量を確認してください。');
+          if(!window.confirm(`${line.date} ${line.name} ${quantity}${line.unit} の納品書を新規作成し、この請求書に追加します。\n在庫 ${stock} → ${after} ${line.unit}${after<0?'（マイナス在庫・要確認）':''}\n送料など他の編集内容も保存します。よろしいですか？`))return;
+          updated=await db.appendMissingShipment(editTarget.id,normalized,added[0],stock,after<0);
+        } else updated = editTarget.id ? await db.updateDocument(editTarget.id, normalized) : await db.saveDocument(normalized,user);
         await recordOrWarn(updated.docType,'saved',[{code:'saved',field:'document'}],updated.id);
-        setHistory(await db.getDocuments());
-        setProducts(await db.getProducts());
         setEditTarget(null);
+        setHistory(h=>[updated,...h.filter(x=>x.id!==updated.id)]);
+        try { const [freshHistory,freshProducts]=await Promise.all([db.getDocuments(),db.getProducts()]);setHistory(freshHistory);setProducts(freshProducts); }
+        catch { alert('書類は保存済みです。最新情報を取得できませんでした。画面を再読み込みしてください。'); }
       } catch (e) { await recordOrWarn(normalized.docType,'save_error',[failureEvent(e)]);alert("編集保存エラー: " + e.message); }
     }}/>}
   </div>;

@@ -44,6 +44,9 @@ const dbImpl = {
   async updateDocument(id, doc) {
     return resultDocument(await workflow('update',{id,expectedUpdatedAt:doc.updatedAt,doc:documentPayload(doc)}));
   },
+  async appendMissingShipment(id, doc, addedIndex, expectedStock, allowNegative) {
+    return resultDocument(await workflow('append_missing_shipment',{id,expectedUpdatedAt:doc.updatedAt,doc:documentPayload(doc),addedIndex,expectedStock,allowNegative}));
+  },
   async voidDocument(id, reason, reverseStock=false) {
     return resultDocument(await workflow('void',{id,reason,reverseStock}));
   },
