@@ -1,4 +1,4 @@
-import { SALES_SUBACCOUNT_BY_CATEGORY, productForItem } from './pca-products.js';
+import { SALES_SUBACCOUNT_BY_CATEGORY, productForItem, isShippingItem } from './pca-products.js';
 export { SALES_SUBACCOUNT_BY_CATEGORY } from './pca-products.js';
 import { allocatePcaTax } from './pca-allocation.js';
 const SALES_ACCOUNT = { code: '513', name: '水産売上高' };
@@ -48,6 +48,7 @@ function rowsForInvoice(doc, products, fromMonth, toMonth) {
   const candidates = dated.map(row => {
       const { item, date } = row;
       if (!date || date.slice(0, 7) < fromMonth || date.slice(0, 7) > toMonth) return { item, date, category: null };
+      if (isShippingItem(item, products)) throw new Error('送料のPCA科目・補助コードが未設定です。管理者に確認してください。');
       const product = productForItem(item, products);
       if (!product?.category || !SALES_SUBACCOUNT_BY_CATEGORY[product.category]) {
         throw new Error(`商品マスターの分類またはPCA補助コードを確認できません: ${item.name || '明細'}`);

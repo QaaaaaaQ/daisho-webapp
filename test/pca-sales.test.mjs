@@ -12,6 +12,12 @@ const invoice = {
   items: [{ productId: 'product-puffer', name: '真河豚', qty: 1, amount: 100, taxRate: 8, taxIncluded: false, date: '2026-10-03' }],
 };
 
+test('shipping never exports using an unrelated seafood category',()=>{
+  const fee={id:'fee',name:'送料',category:'あんこう'};
+  const doc={...invoice,items:[{productId:'fee',name:'送料',qty:1,amount:990,taxRate:10,taxIncluded:false,date:'2026-10-03'}]};
+  assert.throws(()=>pcaInvoicesToCSV([doc],[customer],[fee],'2026-10','2026-10'),/送料のPCA科目/);
+});
+
 function parseCsvRow(line) {
   const values = [];
   let value = '';
