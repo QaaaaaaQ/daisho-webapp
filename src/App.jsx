@@ -19,6 +19,7 @@ import { PcaReadiness } from './components/PcaReadiness.jsx';
 import { saveValidatedDocument } from './lib/save-document.js';
 import { alignUnitsWithMaster } from './lib/unit-matching.js';
 import { itemProductSelection } from './lib/item-product-selection.js';
+import {quantitySummary, combineInvoiceSubjects, displayInvoiceSubject} from './lib/document-summary.js';
 import { pcaInputIssues } from './lib/input-quality.js';
 import { recordInputEvents, validationEvent, failureEvent } from './lib/input-events.js';
 
@@ -144,6 +145,7 @@ function ItemsEditor({ items, products, onChange, docType="納品書" }) {
         <strong>{"合計: " + fm(tx.total) + "円"}</strong>
       </div>}
     </div>
+    {quantitySummary(items)&&<div role="status" style={{fontSize:12,color:'#374151',marginTop:6}}>明細合計（入力分）：{quantitySummary(items)}</div>}
   </div>;
 }
 
@@ -256,7 +258,7 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
 }
 
 function DocEditModal({ doc, onClose, onSave, co, products, customers, setProducts, setCustomers }) {
-  const [d, setD] = useState(()=>alignUnitsWithMaster(doc,products||[]));
+  const [d, setD] = useState(()=>alignUnitsWithMaster({...doc,subject:displayInvoiceSubject(doc)},products||[]));
   const [saving,setSaving]=useState(false);
   const saveLock=useRef(false);
   const editReceiptItems = validItems(d.items);
@@ -285,6 +287,7 @@ function DocEditModal({ doc, onClose, onSave, co, products, customers, setProduc
       {d.docType==="見積書"&&<Field label="有効期限"><input style={INP} type="date" value={d.expiryDate||""} onChange={e=>upd("expiryDate",e.target.value)}/></Field>}
       {d.docType==="見積書"&&<Field label="取引条件"><input style={INP} value={d.conditions||""} onChange={e=>upd("conditions",e.target.value)}/></Field>}
     </div>
+    {displayInvoiceSubject(doc)!==(doc.subject||'')&&<p style={{fontSize:12,color:'#64748b'}}>重複した件名をまとめて表示しています。保存すると反映されます。</p>}
     <>
       <div style={{ fontWeight:500, fontSize:13, marginBottom:8 }}>{d.docType==="領収書"?"内容明細":"品目"}</div>
       <ShipmentChoice doc={d} onChange={v=>upd("stockManaged",v)} onModeChange={v=>upd("inventoryMode",v)}/>
@@ -695,7 +698,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       .sort((a,b)=>a.date>b.date?1:-1)
       .flatMap(dn=>(dn.items||[]).map(it=>({...it, date:it.date||dn.date})));
     const inv = { docType:"請求書", date:tod(), customer,
-      subject:checkedList.map(d=>d.subject).filter(Boolean).join("・")||"",
+      subject:combineInvoiceSubjects(checkedList.map(d=>d.subject)),
       dueDate:batchDueDate, bank:batchBank, items:allItems };
     const validationError = validateDocument(inv);
     if (validationError) { await recordOrWarn('請求書','validation_error',[validationEvent(validationError)]);alert(validationError); return; }
@@ -815,7 +818,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           <span style={{ background:tc(h.docType), color:"#fff", fontSize:11, padding:"2px 6px", borderRadius:3, whiteSpace:"nowrap" }}>{h.docType}</span>
           <div style={{ flex:1, minWidth:0 }}>
             <div style={{ fontWeight:500, fontSize:13 }}>{h.customer} <span style={{fontSize:10,color:h.voidedAt?"#b91c1c":"#64748b",fontWeight:400}}>{documentStatus(h)}</span></div>
-            <div style={{ fontSize:11, color:"#9ca3af" }}>{h.docNo + " • " + h.date + (h.subject?" • "+h.subject:"")}</div>
+            <div style={{ fontSize:11, color:"#9ca3af" }}>{h.docNo + " • " + h.date + (h.subject?" • "+displayInvoiceSubject(h):"")}</div>
             {h.docType==="領収書"&&pcaReceiptIssue&&<div role="status" style={{ fontSize:11, color:"#b45309", marginTop:3 }}>⚠️ PCA未出力：{pcaReceiptIssue}</div>}
           </div>
           <div style={{ textAlign:"right", flexShrink:0 }}>
@@ -849,12 +852,13 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
     </Modal>}
     {sel&&<Modal title={sel.docType + " - " + sel.customer} onClose={()=>setSel(null)}>
       {sel.docType==='納品書'&&!sel.voidedAt&&!sel.convertedTo&&<PcaReadiness doc={{...sel,docType:'請求書',date:tod()}} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={()=>{}}/>}
-      {[["書類番号",sel.docNo],["日付",sel.date],["入金期日",sel.dueDate],["件名",sel.subject],["作成者",sel.savedBy]].map(([l,v])=>v?<div key={l} style={{ display:"flex", gap:8, padding:"5px 0", borderBottom:"1px solid #f3f4f6", fontSize:13 }}><span style={{ color:"#6b7280", minWidth:80 }}>{l}</span><span>{v}</span></div>:null)}
+      {[["書類番号",sel.docNo],["日付",sel.date],["入金期日",sel.dueDate],["件名",displayInvoiceSubject(sel)],["作成者",sel.savedBy]].map(([l,v])=>v?<div key={l} style={{ display:"flex", gap:8, padding:"5px 0", borderBottom:"1px solid #f3f4f6", fontSize:13 }}><span style={{ color:"#6b7280", minWidth:80 }}>{l}</span><span>{v}</span></div>:null)}
       <p style={{fontSize:12,color:'#64748b'}}>{documentStatus(sel)}{sel.voidReason ? ' / '+sel.voidReason : ''}</p>
       {sel.sourceIds?.length>0&&<p style={{fontSize:12}}>{'\u5143\u306e\u7d0d\u54c1\u66f8: '}{sel.sourceIds.map(id=>history.find(d=>d.id===id)?.docNo||id).join(', ')}</p>}
       {selectedView.items.map((it,i)=><div key={i} style={{ display:"flex", justifyContent:"space-between", fontSize:12, padding:"4px 0", borderBottom:"1px solid #f3f4f6" }}>
         <span>{(it.origin?it.origin+" ":"") + it.name + " × " + it.qty + it.unit}</span><span style={{ fontWeight:500 }}>{fm(it.amount) + "円"}</span>
       </div>)}
+      {quantitySummary(selectedView.items)&&<div role="status" style={{fontSize:12,color:'#374151',marginTop:6}}>明細合計：{quantitySummary(selectedView.items)}</div>}
       {!selectedView.issue&&receiptAmountMismatch(sel)&&<div style={{ fontSize:11, color:"#b45309", background:"#fffbeb", border:"1px solid #fcd34d", borderRadius:6, padding:"6px 8px", marginTop:8 }}>⚠️ 明細合計と領収金額が不一致です。領収金額 ¥{fm(sel.amount)} を正とし、明細は参考扱いです。</div>}
       {selectedView.issue&&<div role="alert" style={{fontSize:12,color:"#92400e",background:"#fffbeb",padding:10,marginTop:8}}>
         <strong>{selectedView.label}</strong><p>{selectedView.issue}</p>
