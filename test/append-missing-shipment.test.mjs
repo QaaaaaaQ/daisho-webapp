@@ -18,7 +18,7 @@ test('one administrator correction creates a linked delivery and deducts stock o
     await pg.exec('ALTER TABLE products ADD COLUMN archived_at timestamptz; ALTER TABLE documents ADD COLUMN inventory_mode text; CREATE TABLE inventory_lots(product_id uuid)');
     await pg.exec(await readFile(new URL('../supabase/migrations/20261027220243_atomic_sales_workflows.sql',import.meta.url),'utf8'));
     await pg.exec("CREATE FUNCTION public.current_user_role() RETURNS text LANGUAGE sql AS $$ SELECT 'admin'::text $$");
-    for(const path of ['20261130012723_invoice_shipping_fee.sql','20261130014828_append_missing_shipment.sql']) {
+    for(const path of ['20261130012723_invoice_shipping_fee.sql','20261130015454_append_missing_shipment.sql']) {
       const sql=await readFile(new URL('../supabase/migrations/'+path,import.meta.url),'utf8');
       await pg.exec(sql.replace(/\r\n/g,'\n'));
     }
