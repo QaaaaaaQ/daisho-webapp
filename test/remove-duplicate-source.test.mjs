@@ -11,7 +11,7 @@ test('confirmed duplicate line cancels only its unshipped source without touchin
   await pg.exec('ALTER TABLE products ADD COLUMN archived_at timestamptz; ALTER TABLE documents ADD COLUMN inventory_mode text; CREATE TABLE inventory_lots(product_id uuid); CREATE TABLE inventory_reservations(document_id uuid); CREATE TABLE inventory_movements(document_id uuid)');
   await pg.exec(await readFile(new URL('../supabase/migrations/20261027220243_atomic_sales_workflows.sql',import.meta.url),'utf8'));
   await pg.exec("CREATE FUNCTION public.current_user_role() RETURNS text LANGUAGE sql AS $$ SELECT 'admin'::text $$");
-  for(const name of ['20261130012723_invoice_shipping_fee.sql','20261130015454_append_missing_shipment.sql','20261130051637_remove_duplicate_invoice_source.sql']) {
+  for(const name of ['20261130012723_invoice_shipping_fee.sql','20261130015454_append_missing_shipment.sql','20261130052117_remove_duplicate_invoice_source.sql']) {
    const sql=await readFile(new URL('../supabase/migrations/'+name,import.meta.url),'utf8');await pg.exec(sql.replace(/\r\n/g,'\n'));
   }
   const user=randomUUID(),product=randomUUID();
