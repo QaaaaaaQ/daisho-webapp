@@ -558,6 +558,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const [q, setQ] = useState("");
   const [editTarget, setEditTarget] = useState(null);
   const [typeFilter, setTypeFilter] = useState("全て");
+  const [customerFilter, setCustomerFilter] = useState("");
   const [checked, setChecked] = useState({});
   const [batchMode, setBatchMode] = useState(false);
   const [batchModal, setBatchModal] = useState(false);
@@ -590,6 +591,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const filt = (history||[]).filter(h=>
     (statusFilter==="all"||(statusFilter==="active"&&!h.voidedAt&&!h.convertedTo)||(statusFilter==="billable"&&isBillable(h))||(statusFilter==="review"&&!h.voidedAt&&h.stockManaged==null))&&
     (typeFilter==="全て"||h.docType===typeFilter)&&
+    (!customerFilter||h.customer===customerFilter)&&
     (!q||h.customer?.includes(q)||h.docNo?.includes(q)||h.subject?.includes(q))
   );
   const tc = (t) => t==="請求書"?"#1d4ed8":t==="領収書"?"#7c3aed":t==="見積書"?"#d97706":"#047857";
@@ -597,6 +599,14 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const checkedList = filt.filter(h=>checked[h.id] && canBill(h));
   const bulkDocs = filt.filter(h=>!h.voidedAt&&(h.docType==="請求書"||h.docType==="領収書"));
   const checkedCustomers = [...new Set(checkedList.map(h=>h.customer))];
+  const customerOptions = [...new Set((history||[]).map(h=>h.customer).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));
+  const selectable = filt.filter(canBill);
+  const allVisibleSelected = selectable.length>0 && selectable.every(h=>checked[h.id]);
+  const toggleVisible = () => setChecked(c=>{
+    const next={...c};
+    selectable.forEach(h=>{if(allVisibleSelected)delete next[h.id];else next[h.id]=true;});
+    return next;
+  });
   const toggleCheck = (id, e) => { e.stopPropagation(); setChecked(c=>({...c,[id]:!c[id]})); };
   const clearCheck = () => setChecked({});
 
@@ -747,8 +757,11 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
 
   return <div style={{ height:"100%", display:"flex", flexDirection:"column" }}>
     <div style={{ padding:"10px 18px", borderBottom:"1px solid #f0f0f0", display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
-      <input style={{ ...INP, flex:1, minWidth:120 }} placeholder="取引先・書類番号で検索..." value={q} onChange={e=>setQ(e.target.value)}/>
-      <select style={{ ...SEL, width:90 }} value={typeFilter} onChange={e=>setTypeFilter(e.target.value)}>
+      <input style={{ ...INP, flex:1, minWidth:120 }} placeholder="取引先・書類番号で検索..." value={q} onChange={e=>{setQ(e.target.value);clearCheck();}}/>
+      <select aria-label="取引先で絞り込み" style={{...SEL,width:170}} value={customerFilter} onChange={e=>{setCustomerFilter(e.target.value);clearCheck();}}>
+        <option value="">全ての取引先</option>{customerOptions.map(name=><option key={name} value={name}>{name}</option>)}
+      </select>
+      <select style={{ ...SEL, width:90 }} value={typeFilter} onChange={e=>{setTypeFilter(e.target.value);clearCheck();}}>
         <option>全て</option><option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option>
       </select>
       <select aria-label="\u72b6\u614b" style={{...SEL,width:145}} value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);clearCheck();}}>
@@ -757,6 +770,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       <Btn small variant={batchMode?"primary":"ghost"} onClick={()=>{ setBatchMode(b=>!b); clearCheck(); }}>
         {batchMode?"✅ 選択中":"☑ 複数選択"}
       </Btn>
+      {batchMode&&<Btn small onClick={toggleVisible} disabled={!selectable.length}>{allVisibleSelected?"表示中の選択解除":"表示中を一括選択"}（{selectable.length}件）</Btn>}
       {batchMode&&checkedList.length>0&&<Btn small variant="blue" onClick={()=>setBatchModal(true)}>
         {"📄 請求書まとめ発行（" + checkedList.length + "件）"}
       </Btn>}
