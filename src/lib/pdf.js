@@ -16,6 +16,7 @@ const esc = (value) => String(value == null ? "" : value)
 
 export { calcTax } from "./money.js";
 import { calcTax, receiptTax, documentTax } from "./money.js";
+import {quantitySummary, displayInvoiceSubject} from './document-summary.js';
 
 // ── 右上ブロック: メタ情報 + ロゴ(2倍) + 社名(角印背景) ──────
 function coBlock(co, date, no, typeLabel) {
@@ -234,9 +235,10 @@ export function buildInvoiceHTML(doc, co) {
       '</div>' +
       coBlock(co, date, no, "請求書") +
     '</div>' +
-    '<div class="sbj"><span class="sbj-l">件名</span><span>' + esc(doc.subject||"") + '</span></div>' +
+    '<div class="sbj"><span class="sbj-l">件名</span><span>' + esc(displayInvoiceSubject(doc)) + '</span></div>' +
     '<div class="amt-row"><span class="amt-lbl">請求金額</span><span class="amt-val">' + fm(tx.total) + '円</span></div>' +
     '<table class="main">' + tableHead(true) + '<tbody>' + buildRows(doc.items, true) + '</tbody></table>' +
+    (quantitySummary(doc.items) ? '<div style="font-size:9pt;margin:2mm 0">明細合計：' + esc(quantitySummary(doc.items)) + '</div>' : '') +
     taxNote(doc.items) +
     taxBlock(tx) +
     '<div class="ftr">' +
@@ -448,9 +450,9 @@ function drawHeader(pdf, doc, co) {
   pdf.setTextColor.apply(pdf, PDF_COLORS.muted);
   pdf.text("件名", PAGE.left, 104);
   pdf.setTextColor.apply(pdf, PDF_COLORS.ink);
-  var subject = doc.subject || "";
+  var subject = displayInvoiceSubject(doc);
   pdf.text(pdfLines(pdf, subject, 155, 9), PAGE.left + 18, 104, { lineHeightFactor: 1.2 });
-  return { y: 111, no: no, date: date };
+  return { y: 114, no: no, date: date };
 }
 
 function drawAmountLine(pdf, label, amount, y) {
@@ -600,10 +602,23 @@ function drawTaxNote(pdf, items, y) {
   var has8 = (items || []).some(function(i) { return Number(i.taxRate) !== 10; });
   var has10 = (items || []).some(function(i) { return Number(i.taxRate) === 10; });
   if (!has8 && !has10) return y;
+  if (y + 6 > PAGE.bottom) { pdf.addPage(); y = 20; }
   pdfFont(pdf, 7.2);
   pdf.setTextColor.apply(pdf, PDF_COLORS.muted);
   pdf.text((has8 ? "※印は軽減税率（8%）対象です。" : "") + (has8 && has10 ? "　" : "") + (has10 ? "△印は標準税率（10%）対象です。" : ""), PAGE.left, y);
   return y + 6;
+}
+
+function drawQuantitySummary(pdf, items, y) {
+  var summary=quantitySummary(items);
+  if(!summary)return y;
+  var lines=pdfLines(pdf, "明細合計："+summary, PAGE.width, 8);
+  var height=Math.max(10,lines.length*4+6);
+  if(y+height>PAGE.bottom){pdf.addPage();y=20;}
+  pdfFont(pdf,8,"bold");
+  pdf.setTextColor.apply(pdf,PDF_COLORS.ink);
+  pdf.text(lines,PAGE.left,y+4,{lineHeightFactor:1.2});
+  return y+height;
 }
 
 function drawBoxText(pdf, label, value, y, minHeight) {
@@ -680,7 +695,8 @@ function drawDocumentVector(pdf, doc, co) {
   }
 
   if (doc.docType === "納品書") y = drawCompactSummary(pdf, tx, y, doc.items || []);
-  y = drawItemsTable(pdf, doc.items || [], doc.docType === "請求書", y, 14);
+  y = drawItemsTable(pdf, doc.items || [], doc.docType === "請求書", y, doc.docType === "請求書" ? 10 : 14);
+  if(doc.docType === "請求書") y=drawQuantitySummary(pdf,doc.items||[],y);
   y = drawTaxNote(pdf, doc.items || [], y);
   if (y + 50 > PAGE.bottom) { pdf.addPage(); y = 20; }
   y = drawTaxSummary(pdf, tx, y, doc.items || []);
