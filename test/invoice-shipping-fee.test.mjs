@@ -10,7 +10,7 @@ test('shipping charges can be edited on combined invoices without changing sourc
     await pg.exec(await readFile(new URL('./fixtures/workflow-schema.sql',import.meta.url),'utf8'));
     await pg.exec('ALTER TABLE products ADD COLUMN archived_at timestamptz');
     await pg.exec(await readFile(new URL('../supabase/migrations/20261027220243_atomic_sales_workflows.sql',import.meta.url),'utf8'));
-    const sql=await readFile(new URL('../supabase/migrations/20261130011915_invoice_shipping_fee.sql',import.meta.url),'utf8');
+    const sql=await readFile(new URL('../supabase/migrations/20261130012723_invoice_shipping_fee.sql',import.meta.url),'utf8');
     await pg.exec(sql.replace(/\r\n/g,'\n'));
     const user=randomUUID(), product=randomUUID(),fee=randomUUID();
     await pg.query('INSERT INTO auth.users(id,email) VALUES($1,$2)',[user,'test@example.invalid']);
