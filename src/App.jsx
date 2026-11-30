@@ -103,20 +103,21 @@ function ItemsEditor({ items, products, onChange, docType="納品書" }) {
   const tx = previewTax(items);
   return <div>
     {tx.error&&<p role="alert" style={{color:"#b91c1c",fontSize:12}}>{"\u6570\u91cf\u30fb\u91d1\u984d\u306e\u5165\u529b\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044"}</p>}
-    <div className="items-scroll" style={{ overflowX:"auto" }}>
-      <table className="items-table" style={{ width:"100%", borderCollapse:"collapse", fontSize:12, minWidth:780 }}>
+    <div className="items-scroll" role="region" aria-label="明細一覧" tabIndex={0}>
+      <table className="items-table" style={{ width:"100%", borderCollapse:"separate", borderSpacing:0, fontSize:12, minWidth:1020 }}>
         <thead><tr style={{ background:N, color:"#fff" }}>
-          {["日付","品名","産地","ケース","入数","数量","単位","単価","金額","税率","税種",""].map((h,i)=><th key={i} style={{ padding:"5px 6px", fontWeight:400, whiteSpace:"nowrap" }}>{h}</th>)}
+          {["日付","品名","産地","ケース","入数","数量","単位","単価","金額","税率","税種",""].map((h,i)=><th key={i} style={{ padding:"7px 6px", fontWeight:400, whiteSpace:"nowrap",position:"sticky",top:0,zIndex:1,background:N }}>{h}</th>)}
         </tr></thead>
         <tbody>
           {items.map((it,i)=><tr key={i} style={{ borderBottom:"1px solid #f0f0f0" }}>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:110, fontSize:11, padding:"4px 5px" }} type="date" aria-label={`明細 ${i+1} の日付`} value={it.date||""} onChange={e=>upd(i,"date",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}>
-              <select style={{ ...SEL, width:130, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の品名`} value={itemProductSelection(it,products)} onChange={e=>{ const p=products.find(x=>x.id===e.target.value); if(p) fill(i,p); else if(e.target.value !== "__draft_name__") upd(i,"name",""); }}>
+              <select style={{ ...SEL, width:210, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の品名`} value={itemProductSelection(it,products)} onChange={e=>{ const p=products.find(x=>x.id===e.target.value); if(p) fill(i,p); else if(e.target.value !== "__draft_name__") upd(i,"name",""); }}>
                 <option value="">品名選択</option>
                 {itemProductSelection(it,products)==="__draft_name__" && <option value="__draft_name__">{it.name}（商品要確認）</option>}
                 {products.filter(p=>!p.archivedAt||p.id===it.productId).map(p=><option key={p.id} value={p.id} disabled={Boolean(p.archivedAt)}>{[p.code,p.name,p.origin,p.archivedAt?'停用済み':''].filter(Boolean).join(" / ")}</option>)}
               </select>
+              {it.name&&<span className="item-name-full">{it.name}</span>}
             </td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:70, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の産地`} value={it.origin||""} onChange={e=>upd(i,"origin",e.target.value)} placeholder="韓国産"/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:55, fontSize:11, padding:"4px 5px" }} type="number" aria-label={`明細 ${i+1} のケース数`} value={it.caseCount||""} onChange={e=>upd(i,"caseCount",e.target.value)}/></td>
@@ -208,7 +209,7 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
     } catch(e) { await recordOrWarn(f.docType,'save_error',[failureEvent(e)]);alert((e._duplicate ? "⚠️ " : "エラー: ") + e.message); }
     setSaving(false);
   };
-  return <Modal title={`📝 ${f.docType}を直接作成`} onClose={onClose} maxW={900} tall>
+  return <Modal title={`📝 ${f.docType}を直接作成`} onClose={onClose} maxW={1400} tall>
     <div className="document-form-grid" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:12 }}>
       <Field label="書類種別">
         <select style={SEL} value={f.docType} onChange={e=>{ const type=e.target.value; setF(x=>({...x,docType:type,items:(x.items||[]).map(it=>({...it,taxIncluded:type==="領収書"?true:Boolean(it.taxIncluded)}))})); }}>
@@ -278,7 +279,7 @@ function DocEditModal({ doc, onClose, onSave, co, products, customers, setProduc
     saveLock.current=true;setSaving(true);
     try{await onSave(aligned);}finally{saveLock.current=false;setSaving(false);}
   };
-  return <Modal title={`${d.docType} 編集`} onClose={onClose} maxW={900} tall>
+  return <Modal title={`${d.docType} 編集`} onClose={onClose} maxW={1400} tall>
     <div className="document-form-grid" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:12 }}>
       <Field label="書類種別"><select style={SEL} disabled={Boolean(d.id)} value={d.docType} onChange={e=>upd("docType",e.target.value)}><option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option></select></Field>
       <Field label="日付"><input style={INP} type="date" value={d.date||""} onChange={e=>upd("date",e.target.value)}/></Field>
