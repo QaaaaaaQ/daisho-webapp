@@ -47,6 +47,9 @@ const dbImpl = {
   async appendMissingShipment(id, doc, addedIndex, expectedStock, allowNegative) {
     return resultDocument(await workflow('append_missing_shipment',{id,expectedUpdatedAt:doc.updatedAt,doc:documentPayload(doc),addedIndex,expectedStock,allowNegative}));
   },
+  async removeDuplicateInvoiceSource(id, doc, sourceId) {
+    return resultDocument(await workflow('remove_duplicate_source',{id,expectedUpdatedAt:doc.updatedAt,doc:documentPayload(doc),sourceId}));
+  },
   async voidDocument(id, reason, reverseStock=false) {
     return resultDocument(await workflow('void',{id,reason,reverseStock}));
   },

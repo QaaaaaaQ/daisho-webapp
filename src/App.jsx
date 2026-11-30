@@ -21,6 +21,7 @@ import { alignUnitsWithMaster } from './lib/unit-matching.js';
 import { itemProductSelection } from './lib/item-product-selection.js';
 import {quantitySummary, combineInvoiceSubjects, displayInvoiceSubject} from './lib/document-summary.js';
 import {unrecordedShipmentIndexes} from './lib/unrecorded-shipment.js';
+import {removedInvoiceSources} from './lib/removed-invoice-source.js';
 import { pcaInputIssues } from './lib/input-quality.js';
 import { recordInputEvents, validationEvent, failureEvent } from './lib/input-events.js';
 
@@ -894,8 +895,18 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       try {
         const added=editTarget.id && editTarget.docType==='請求書' && editTarget.sourceIds?.length
           ? unrecordedShipmentIndexes(editTarget.items,normalized.items) : [];
+        const removed=editTarget.id && editTarget.docType==='請求書' && editTarget.sourceIds?.length
+          ? removedInvoiceSources(editTarget.items,normalized.items) : [];
         let updated;
-        if(added.length){
+        if(removed.length){
+          if(added.length || removed.length!==1)throw new Error('重複明細は1件ずつ修正してください。');
+          if(role!=='admin'||previewMode)throw new Error('重複明細の修正は管理者のみ実行できます。');
+          const source=history.find(h=>h.id===removed[0]);
+          if(!source || source.stockManaged!==false || source.items?.length!==1)throw new Error('元の納品書と在庫履歴を確認してください。');
+          const line=source.items[0];
+          if(!window.confirm(`${source.docNo} の ${line.name} ${line.qty}${line.unit||''} を重複として請求書から除き、元の納品書を取消します。\n取消履歴は残り、在庫は変更しません。\n原票を確認した上で実行しますか？`))return;
+          updated=await db.removeDuplicateInvoiceSource(editTarget.id,normalized,removed[0]);
+        } else if(added.length){
           if(added.length!==1)throw new Error('追加できる未登録の出荷明細は一度に1件です。');
           if(role!=='admin'||previewMode)throw new Error('未登録の出荷追加は管理者のみ実行できます。');
           const line=normalized.items[added[0]], product=products.find(p=>p.id===line.productId);
