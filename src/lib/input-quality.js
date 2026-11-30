@@ -1,5 +1,5 @@
 import { findCustomerMaster } from './pca-sales.js';
-import { productForItem, SALES_SUBACCOUNT_BY_CATEGORY } from './pca-products.js';
+import { productForItem, SALES_SUBACCOUNT_BY_CATEGORY, isShippingItem } from './pca-products.js';
 import { allocatePcaTax } from './pca-allocation.js';
 import { validateDocument } from './domain.js';
 
@@ -29,8 +29,10 @@ export function pcaInputIssues(doc, customers = [], products = []) {
     if(doc.docType==='請求書'&&!validDate(item.date||doc.date))
       issues.push({code:'date_missing',field:'document',message:`明細 ${index+1}: 日付を確認してください。`});
     const product=productForItem(item,products);
-    if(!product?.category || !SALES_SUBACCOUNT_BY_CATEGORY[product.category])
+    if(!isShippingItem(item,products) && (!product?.category || !SALES_SUBACCOUNT_BY_CATEGORY[product.category]))
       issues.push({code:'product_category_missing',field:`items.${index}.category`,message:`明細 ${index+1}: 商品マスターの分類を確認してください。`});
+    if(isShippingItem(item,products) && Number(item.taxRate)!==10)
+      issues.push({code:'tax_rate_invalid',field:`items.${index}.taxRate`,message:`明細 ${index+1}: 送料の税率は10%（PCA税区分 B5）を確認してください。`});
     if(![8,10].includes(Number(item.taxRate)))
       issues.push({code:'tax_rate_invalid',field:`items.${index}.taxRate`,message:`明細 ${index+1}: 税率を確認してください。`});
     if(!Number.isFinite(Number(item.amount)) || Number(item.amount)<=0)

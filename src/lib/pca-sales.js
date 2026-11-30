@@ -1,4 +1,4 @@
-import { SALES_SUBACCOUNT_BY_CATEGORY, productForItem } from './pca-products.js';
+import { SALES_SUBACCOUNT_BY_CATEGORY, productForItem, isShippingItem } from './pca-products.js';
 export { SALES_SUBACCOUNT_BY_CATEGORY } from './pca-products.js';
 import { allocatePcaTax } from './pca-allocation.js';
 const SALES_ACCOUNT = { code: '513', name: '水産売上高' };
@@ -48,6 +48,10 @@ function rowsForInvoice(doc, products, fromMonth, toMonth) {
   const candidates = dated.map(row => {
       const { item, date } = row;
       if (!date || date.slice(0, 7) < fromMonth || date.slice(0, 7) > toMonth) return { item, date, category: null };
+      if (isShippingItem(item, products)) {
+        if (Number(item.taxRate)!==10) throw new Error('送料の税率を10%（PCA税区分 B5）にしてください。');
+        return { item, date, category: null, shipping: true };
+      }
       const product = productForItem(item, products);
       if (!product?.category || !SALES_SUBACCOUNT_BY_CATEGORY[product.category]) {
         throw new Error(`商品マスターの分類またはPCA補助コードを確認できません: ${item.name || '明細'}`);
@@ -60,10 +64,11 @@ function rowsForInvoice(doc, products, fromMonth, toMonth) {
   }
   const invalid = candidates.filter(({ item }) => !String(item.name || '').trim() || !Number.isFinite(Number(item.amount)) || Number(item.amount) <= 0);
   if (invalid.length) throw new Error(`品名または正の明細金額が不足している請求書があります: ${doc.docNo || doc.customer || '請求書'}`);
-  const calculated = candidates.map(({ item, date, category }) => ({
+  const calculated = candidates.map(({ item, date, category, shipping }) => ({
     item,
     date,
     category,
+    shipping,
     rate: Number(item.taxRate),
     included: Boolean(item.taxIncluded),
     originalAmount: Number(item.amount),
@@ -92,7 +97,7 @@ function pcaRow(doc, line, customerMaster) {
   row[16] = departmentForItem(line.item);
   row[18] = SALES_ACCOUNT.code;
   row[19] = SALES_ACCOUNT.name;
-  row[20] = SALES_SUBACCOUNT_BY_CATEGORY[line.category];
+  row[20] = line.shipping ? '101' : SALES_SUBACCOUNT_BY_CATEGORY[line.category];
   row[22] = TAX_CODES[line.rate];
   row[24] = String(line.gross);
   row[25] = String(line.tax);

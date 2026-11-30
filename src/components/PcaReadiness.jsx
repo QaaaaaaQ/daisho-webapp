@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {db} from '../lib/supabase.js';
 import {findCustomerMaster} from '../lib/pca-sales.js';
-import {normalizeName, productForItem, SALES_SUBACCOUNT_BY_CATEGORY} from '../lib/pca-products.js';
+import {normalizeName, productForItem, SALES_SUBACCOUNT_BY_CATEGORY, isShippingItem} from '../lib/pca-products.js';
 import {pcaInputIssues} from '../lib/input-quality.js';
 
 const box={padding:12,background:'#fffbeb',border:'1px solid #fcd34d',borderRadius:8,margin:'10px 0',fontSize:12,color:'#78350f'};
@@ -40,6 +40,7 @@ function ProductCategory({item,index,products,onProductsChange,onItemsChange}) {
   const exact=(products||[]).filter(p=>normalizeName(p.name)===normalizeName(item.name));
   const product=(item.productId && products.find(p=>p.id===item.productId)) || (exact.length===1?exact[0]:null);
   const [category,setCategory]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+  if(isShippingItem(item,products))return null;
   if(resolved?.category && SALES_SUBACCOUNT_BY_CATEGORY[resolved.category])return null;
   if(!String(item.name||'').trim())return null;
   const canCreate=!product && exact.length===0 && !item.productId;

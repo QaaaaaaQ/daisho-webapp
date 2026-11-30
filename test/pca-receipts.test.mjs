@@ -13,6 +13,14 @@ const receipt = {
   items: [{ productId: 'product-puffer', name: '真河豚', qty: 1, amount: 108, taxRate: 8, taxIncluded: true, date: '2026-11-01' }],
 };
 
+test('receipt shipping uses account 513, auxiliary 101 and tax B5',()=>{
+  const fee={id:'fee',name:'送料',category:'あんこう'};
+  const doc={...receipt,amount:1089,items:[{productId:'fee',name:'送料',qty:1,amount:990,taxRate:10,taxIncluded:false}]};
+  const row=parseCsvRow(pcaReceiptsToCSV([doc],[fee],'2026-10','2026-10').csv.trim());
+  assert.equal(row.length,45);assert.equal(row[7],'135');assert.equal(row[18],'513');assert.equal(row[20],'101');assert.equal(row[22],'B5');assert.equal(row[24],'1089');
+  assert.throws(()=>pcaReceiptsToCSV([{...doc,items:[{...doc.items[0],taxRate:8}]}],[fee],'2026-10','2026-10'),/送料の税率/);
+});
+
 test('mixed inclusive and exclusive receipt lines match the saved document total', () => {
   const doc = {...receipt, amount:214, items:[
     {productId:'product-puffer',name:'真河豚',amount:100,taxRate:8,taxIncluded:true},

@@ -15,6 +15,11 @@ export function normalizeName(value) {
   return String(value || '').normalize('NFKC').replace(/[\s　]/g, '').trim();
 }
 
+export function isShippingItem(item, products) {
+  const product = item?.productId && (products || []).find(p => p.id === item.productId);
+  return normalizeName(item?.name) === '送料' || normalizeName(product?.name) === '送料';
+}
+
 function productCategoryKey(value) {
   return normalizeName(value)
     .replace(/[（(](?:一人前|\d+(?:[〜～-]\d+)?人前|生|ボイル|冷凍)[）)]/g, '')
