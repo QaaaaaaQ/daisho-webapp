@@ -183,11 +183,14 @@ serve(async (req) => {
           if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid AI response");
         } catch (error) {
           const reason = error instanceof Error ? error.message : "AI request failed";
+          const billingError = reason === "Gemini API error: 402";
           const rateLimit = reason === "Gemini API error: 429";
           const providerError = reason.startsWith("Gemini API error:") || reason === "Gemini network error";
-          const errorCode = rateLimit ? "provider_rate_limit" : providerError ? "provider_error" : "invalid_response";
+          const errorCode = billingError ? "provider_billing" : rateLimit ? "provider_rate_limit" : providerError ? "provider_error" : "invalid_response";
           console.error("[ai-parse]", errorCode, providerError ? reason : "AI response could not be processed");
-          parsed = { need_info: true, errorCode, message: rateLimit
+          parsed = { need_info: true, errorCode, message: billingError
+            ? "AIサービスの料金または残高に問題があります。管理者はGoogle AI Studioで対象プロジェクトの請求状況を確認してください。書類は保存されていません。"
+            : rateLimit
             ? "AIサービスの利用制限に達しています。しばらく待って再試行するか、管理者に連絡してください。"
             : providerError ? "AIサービスに接続できませんでした。管理者に連絡してください。"
             : "AIからの応答を処理できませんでした。もう一度お試しください。", doc: null };
