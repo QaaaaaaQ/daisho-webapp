@@ -7,107 +7,22 @@ const GEMINI_KEY = Deno.env.get("GEMINI_API_KEY")!;
 // モデル名は環境変数 GEMINI_MODEL で上書き可能（Googleのモデル廃止に備える）。
 const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_KEY}`;
-const YR = new Date().getFullYear();
+const tokyoYear = () => new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Tokyo",
+  year: "numeric",
+}).format(new Date());
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-type GeminiResult = {
-  text: string;
-  finishReason?: string;
-  usageMetadata?: unknown;
-  promptFeedback?: unknown;
-};
-
-type AiLog = {
-  requestId: string;
-  userId: string | null;
-  operation: string;
-  inputMessages?: unknown;
-  rawResponse?: string;
-  parsedResponse?: unknown;
-  status: string;
-  errorMessage?: string;
-  finishReason?: string;
-  usageMetadata?: unknown;
-};
-
-const MAX_LOG_TEXT = 20000;
-
-function truncate(value: string, max = MAX_LOG_TEXT): string {
-  return value.length <= max ? value : value.slice(0, max) + "…[truncated]";
-}
-
-function getJwtSub(req: Request): string | null {
-  try {
-    const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-    if (!token) return null;
-    const payload = token.split(".")[1];
-    if (!payload) return null;
-    const json = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-    return typeof json.sub === "string" ? json.sub : null;
-  } catch {
-    return null;
-  }
-}
-
-// DB保存に失敗してもAI処理自体は止めない。環境変数未設定時はEdgeログへ退避する。
-async function saveAiLog(log: AiLog): Promise<void> {
-  const url = Deno.env.get("SUPABASE_URL");
-  let serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  try {
-    const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
-    serviceKey = secretKeys.default || serviceKey;
-  } catch {
-    // 旧環境ではSUPABASE_SERVICE_ROLE_KEYを使う。
-  }
-  const payload = {
-    request_id: log.requestId,
-    user_id: log.userId,
-    operation: log.operation,
-    input_messages: log.inputMessages ?? null,
-    raw_response: log.rawResponse ? truncate(log.rawResponse) : null,
-    parsed_response: log.parsedResponse ?? null,
-    status: log.status,
-    error_message: log.errorMessage ? truncate(log.errorMessage, 4000) : null,
-    finish_reason: log.finishReason || null,
-    usage_metadata: log.usageMetadata ?? null,
-  };
-
-  if (!url || !serviceKey) {
-    console.log("[ai-parse-log]", JSON.stringify(payload));
-    return;
-  }
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2000);
-    const res = await fetch(`${url}/rest/v1/ai_parse_logs`, {
-      method: "POST",
-      headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-        "Content-Type": "application/json",
-        Prefer: "return=minimal",
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) console.error("[ai-parse-log] DB保存失敗", res.status, await res.text());
-  } catch (e) {
-    console.error("[ai-parse-log] DB保存例外", String(e));
-  }
-}
-
-async function callGemini(system: string, user: string, temp = 0.1, jsonMode = false): Promise<GeminiResult> {
+async function callGemini(system: string, user: string, temp = 0.1, jsonMode = false): Promise<string> {
   return await callGeminiConvo(system, [{ role: "user", content: user }], temp, jsonMode);
 }
 
 // 会話（複数ターン）対応の呼び出し
-async function callGeminiConvo(system: string, messages: {role:string, content:string}[], temp = 0.1, jsonMode = false): Promise<GeminiResult> {
+async function callGeminiConvo(system: string, messages: {role:string, content:string}[], temp = 0.1, jsonMode = false): Promise<string> {
   const contents = messages.map(m => ({
     role: m.role === "assistant" ? "model" : "user",
     parts: [{ text: m.content }]
@@ -115,25 +30,22 @@ async function callGeminiConvo(system: string, messages: {role:string, content:s
   const body = {
     system_instruction: { parts: [{ text: system }] },
     contents,
-    generationConfig: {
-      temperature: temp,
-      maxOutputTokens: jsonMode ? 5000 : 800,
-      ...(jsonMode ? { responseMimeType: "application/json" } : {}),
-    }
+    generationConfig: { temperature: temp, maxOutputTokens: 5000, ...(jsonMode ? { responseMimeType: "application/json" } : {}) }
   };
-  const res = await fetch(GEMINI_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`Gemini API error: ${res.status} ${await res.text()}`);
+  let res: Response;
+  try {
+    res = await fetch(GEMINI_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Gemini network error");
+  }
+  if (!res.ok) throw new Error(`Gemini API error: ${res.status}`);
   const data = await res.json();
-  return {
-    text: data?.candidates?.[0]?.content?.parts?.[0]?.text || "",
-    finishReason: data?.candidates?.[0]?.finishReason,
-    usageMetadata: data?.usageMetadata,
-    promptFeedback: data?.promptFeedback,
-  };
+  const parts = data?.candidates?.[0]?.content?.parts;
+  return Array.isArray(parts) ? parts.filter((part: any) => part && part.thought !== true && typeof part.text === "string").map((part: any) => part.text).join("") : "";
 }
 
 function extractJSON(raw: string): string {
@@ -144,25 +56,44 @@ function extractJSON(raw: string): string {
   return s;
 }
 
-function normalizeParseResult(value: any): any {
-  const result = value && typeof value === "object" ? value : {};
-  result.need_info = typeof result.need_info === "boolean" ? result.need_info : !result.doc;
-  result.doc = result.doc && typeof result.doc === "object" ? result.doc : null;
-  result.missing = Array.isArray(result.missing) ? result.missing.filter(Boolean).slice(0, 20) : [];
-  result.unrecognized = Array.isArray(result.unrecognized)
-    ? result.unrecognized.filter(Boolean).slice(0, 20)
-    : [];
-  if (result.need_info && !result.message) {
-    result.message = "不足情報または確認が必要な項目があります。下書きの内容を確認してください。";
-  }
-  return result;
+// 明示された「数量×税抜単価×税率係数」はLLMの解釈に任せず明細へ反映する。
+function applyExplicitTaxMultiplier(parsed: any, messages: {role:string, content:string}[]) {
+  const input = [...messages].reverse().find(message => message.role === "user")?.content || "";
+  const normalized = input.normalize("NFKC");
+  const match = normalized.match(/(\d[\d,]*(?:\.\d+)?)\s*[×x*]\s*(\d[\d,]*(?:\.\d+)?)\s*[×x*]\s*(1\.08|1\.10)\b/i);
+  const items = parsed?.doc?.items;
+  if (!match || !Array.isArray(items) || items.length !== 1 || !/税込/.test(normalized)) return;
+
+  const qty = Number(match[1].replace(/,/g, ""));
+  const price = Number(match[2].replace(/,/g, ""));
+  const rate = match[3] === "1.10" ? 10 : 8;
+  const expectedTotal = Math.round(qty * price * Number(match[3]));
+  const tail = normalized.slice((match.index || 0) + match[0].length);
+  const statedTotalMatch = tail.match(/(\d[\d,]*(?:\.\d+)?)/);
+  const statedTotal = statedTotalMatch ? Number(statedTotalMatch[1].replace(/,/g, "")) : null;
+  if (statedTotal !== null && Math.round(statedTotal) !== expectedTotal) return;
+
+  items[0] = {
+    ...items[0], qty, price, amount:qty * price, taxRate:rate, taxIncluded:false,
+  };
 }
 
-function jsonResponse(payload: unknown, requestId: string, status = 200): Response {
-  return new Response(JSON.stringify({ ...(payload as Record<string, unknown>), requestId }), {
-    status,
-    headers: { ...cors, "Content-Type": "application/json" },
-  });
+// 明示された税込合計と明細合計が一致するとき、税区分を内税にそろえる。
+// LLMが明細を外税と誤判定しても、同額に税を二重加算させない。
+function reconcileExplicitIncludedTotal(parsed: any, messages: {role:string, content:string}[]) {
+  const doc = parsed?.doc;
+  const userText = messages.filter(message => message.role === "user").map(message => message.content).join(" ").normalize("NFKC");
+  const items = doc?.items;
+  const total = Number(doc?.amount);
+  if (!doc || !Array.isArray(items) || !items.length || !Number.isFinite(total) || total <= 0) return;
+  if (!/税込/.test(userText)) return;
+
+  const namedItems = items.filter((item: any) => String(item?.name || "").trim());
+  if (!namedItems.length || namedItems.length !== items.length) return;
+  const lineTotal = namedItems.reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
+  if (Math.abs(Math.round(lineTotal) - Math.round(total)) > 1) return;
+
+  for (const item of namedItems) item.taxIncluded = true;
 }
 
 type Prod = { name: string; origin?: string; unit?: string; price?: number };
@@ -178,38 +109,39 @@ function masterBlock(customers: string[], products: Prod[]): string {
 }
 
 // 質問あり/なしを返す対話型パース
-const PARSE_SYSTEM_V2 = (coName: string, customers: string[], products: Prod[]) => `あなたは水産卸売業者「${coName}」の書類作成アシスタントです。ユーザーとの会話から書類データを正確に作成します。
+const PARSE_SYSTEM_V2 = (coName: string, customers: string[], products: Prod[], year = tokyoYear()) => `あなたは水産卸売業者「${coName}」の書類作成アシスタントです。ユーザーとの会話から書類データを正確に作成します。
 
 # 出力（必ずJSONのみ。最初の文字は「{」、最後は「}」。説明文・マークダウン禁止）
-{"need_info": true または false, "message": "ユーザーへの質問文", "missing": ["不足項目"], "unrecognized": [{"field":"項目", "raw":"入力された表記", "reason":"認識できない理由"}], "doc": 書類オブジェクト または null}
+{"need_info": true または false, "message": "ユーザーへの質問文", "missing": ["不足項目"], "unrecognized": [{"field":"項目", "raw":"入力表記", "reason":"理由"}], "doc": 書類オブジェクト または null}
 
-# doc の形式。need_infoがtrueでも、認識できた項目・明細を必ず下書きとして入れる。認識できない行はdocに推測で入れず、unrecognizedへ移す。
+# doc の形式。確認が必要な場合も、認識できた項目を未保存の下書きとして残し、推測できない部分は空にする。
 {"docType":"納品書|請求書|領収書|見積書","date":"YYYY-MM-DD","customer":"取引先名（様・御中なし）","subject":"件名","dueDate":null,"bank":null,"note":null,"amount":null,"description":null,"items":[{"date":null,"origin":"産地","name":"品名","qty":数量,"unit":"単位","price":単価,"amount":数量×単価,"taxRate":8,"taxIncluded":税区分}]}
 
 ${masterBlock(customers, products)}
 
 # 進め方（重要・厳守）
-1. 不足情報があれば need_info:true にして message で質問する。認識できた分はdocに残し、missingとunrecognizedにも具体的に記録する。docを丸ごとnullにしてはいけない。
-2. 作成に必須: ①書類種別 ②あて先(取引先)。納品書・請求書・見積書は③各品目の(品名・数量・単価)も必須。領収書は「領収金額(amount)」と「但し書き(description)」を優先し、品目明細(items)は入力された場合だけ付ける。領収書の金額が品目明細から計算できる場合はその合計を使う。
+1. 不足情報があれば need_info:true にして message で質問する。認識できた項目・明細はdocに残し、不足項目はmissing、認識できない入力はunrecognizedに記録する。
+2. 作成に必須: ①書類種別 ②あて先(取引先)。納品書・請求書・見積書は各品目の品名・数量・単価も必須。領収書は領収金額(amount)と但し書き(description)を優先し、明細は入力された場合だけ付ける。未確定の値を推測して埋めない。
 3. あて先(customer)は必ず「登録済み取引先」の登録名を“そのまま”使う。敬称(様/御中)・「株式会社」等の有無・全角半角や空白の違いは無視して照合し、部分一致が1件ならその正式登録名を採用する（例「金誠」→「金誠　株式会社」）。複数該当して特定できない時だけ候補を挙げて質問する。新規取引先が明確な時のみ入力どおり。
-4. 品名は「商品マスタ」の登録名を“そのまま”使う。完全一致を最優先。完全一致が無くても表記ゆれ・ひらがな/カタカナ・略称で同一と判断できる商品が1件あれば、その登録名を採用し、産地・単位・単価もマスタの値を使う（例「さざえ」→「サザエ」）。候補が複数で絞れない時だけ最大3つ「1) ◯◯ 2) ◯◯ 3) ◯◯ のどれですか？番号で」と質問する。明らかな新商品の時のみ入力どおりの品名。
-5. 産地(origin)は採用した商品マスタの値を使う。マスタに産地が無い時のみ「国産」。
+   - ユーザーが指定した取引先が未登録でも、新規登録の許可を尋ねず、入力どおりの名前で進める。
+4. 品名は「商品マスタ」の登録名を“そのまま”使う。完全一致を最優先。完全一致が無くても表記ゆれ・ひらがな/カタカナ・略称で同一と判断できる商品が1件あれば、その登録名を採用する。マスタは初期値の補完に使い、ユーザーが今回の入力で明示した産地・単位・単価は必ず入力値を優先する。候補が複数で絞れない時だけ最大3つ「1) ◯◯ 2) ◯◯ 3) ◯◯ のどれですか？番号で」と質問する。明らかな新商品の時のみ入力どおりの品名。未登録の商品が明確に指定されている場合は、新規登録の許可を尋ねず入力どおりの品名で進める。
+5. 産地(origin)は、今回の入力で明示されていればその値を使う。入力に無く、採用商品のマスタに産地があればマスタ値を使う。どちらにも無い場合、新規商品は null、既存商品は「国産」とする。産地を質問しない。
 6. 消費税率(taxRate)は基本8%。明示があればそれに従う。
-7. 税区分(taxIncluded): 請求書・納品書は外税(false)、領収書は内税(true)。ただしユーザーが「税込」「税抜」を明示した場合はそれを優先。
-8. ①〜⑦がすべて揃ったら need_info:false にして doc に書類を入れる。
-9. ユーザーが直前の質問に答えた場合は、その回答を反映して続行する（番号回答や「国産」などの短い返答も解釈する）。
+7. 税区分(taxIncluded)は明細の金額(item.amount)が税込か税抜かを表す。請求書・納品書は通常外税(false)、領収書は通常内税(true)。ただし、ユーザーが税込の合計金額を明示し、品目の数量×単価の合計がその税込合計と一致する場合、明細金額も税込と判断し、各明細のtaxIncluded:trueにする。この場合は税を追加せず、税額を内訳として計算する（例: 税抜明細合計83,000円、合計83,000円税込 → 内税扱いで合計83,000円）。明細合計が税込合計より大きく、明細合計に税を加えた額が税込合計と一致する場合はtaxIncluded:false。どちらにも一致しない時だけ金額の確認をする。「単価税込」「明細税込」と明示された場合もtrue。
+8. 領収書の但し書き(description)が無指定で品名がある場合、品名に「代として」を付けて設定する。品名から取引内容を推測できる場合は質問しない。
+9. ①〜⑦がすべて揃ったら need_info:false にして doc に書類を入れる。
+10. ユーザーが直前の質問に答えた場合は、その回答を反映して続行する（番号回答などの短い返答も解釈する）。
 
 # 変換ルール
-- 今年は${YR}年。「5/12」→「${YR}-05-12」
-- 「×」「x」「*」は数量×単価。amount = qty × price
-- 「8.000円」「40.000円」のようにドットの後が3桁の金額は桁区切りとして8000円、40000円に変換する（小数金額が明示された場合を除く）。
-- 「TAX」「＋TAX」「外税」はtaxIncluded:false、「税込」「税込み」「内税」はtaxIncluded:true。
+- 今年は${year}年。「5/12」→「${year}-05-12」
+- 「×」「x」「*」は通常、数量×単価。「数量×単価×1.08=税込合計」または「数量×単価×1.10=税込合計」の形なら、3つ目は消費税係数として扱う。例: 「50×1080×1.08 58,320 税込み」→ qty=50, price=1080, amount=54000, taxRate=8, taxIncluded=false（税抜明細54,000円＋税4,320円＝税込合計58,320円）。結果に合う明示合計があれば必ず照合する。単価または明細金額に「税込」と明記されている場合は、係数を重ねて加算しない。
+- 商品マスタの単価は、入力に単価が明示されていない場合だけ補完値に使う。入力された単価をマスタ単価で置き換えない。
 - キロ→kg、尾→匹
 - 「金誠様」→「金誠」（敬称を外す）。「韓国産サザエ」→ origin「韓国産」, name「サザエ」
 - CSV・表形式は全行を items にする`;
 
 // 旧フォーマット（質問なし・docをそのまま返す）。後方互換用。
-const PARSE_SYSTEM_LEGACY = (coName: string) => `あなたは水産卸売業者「${coName}」の書類作成AIです。
+const PARSE_SYSTEM_LEGACY = (coName: string, year = tokyoYear()) => `あなたは水産卸売業者「${coName}」の書類作成AIです。
 
 # 厳守事項
 - 出力はJSONのみ。最初の文字は「{」、最後は「}」
@@ -220,9 +152,10 @@ const PARSE_SYSTEM_LEGACY = (coName: string) => `あなたは水産卸売業者�
 {"docType":"納品書|請求書|領収書|見積書","date":"YYYY-MM-DD","customer":"取引先名（様・御中なし）","subject":"件名","dueDate":null,"bank":null,"note":null,"items":[{"date":null,"origin":"産地","name":"品名","qty":数量,"unit":"単位","price":単価,"amount":数量x単価,"taxRate":8,"taxIncluded":false}]}
 
 # 変換ルール
-- 今年: ${YR}年。「5/12」→「${YR}-05-12」
-- 「税抜」→taxIncluded:false、「税込」→taxIncluded:true、請求書/納品書は外税、領収書は内税
-- 「×」「x」「*」→数量×単価
+- 今年: ${year}年。「5/12」→「${year}-05-12」
+- 「税抜」→taxIncluded:false、「単価税込」「明細税込」→taxIncluded:true。税込合計が明示され、その金額と品目合計が一致する時は品目も税込(taxIncluded:true)として税を二重加算しない。品目合計に税を足すと税込合計に一致する時は税抜(false)。
+- 「×」「x」「*」→数量×単価。「数量×単価×1.08=税込合計」なら amount=数量×単価、taxRate=8、taxIncluded=false。1.10ならtaxRate=10。同時に書かれた合計金額と照合する。
+- 商品マスタの単価・産地・単位は補完に使うが、今回の入力で明示された値を優先する。
 - 書類種別不明→「納品書」、「見積」→「見積書」
 - 水産物・食品→taxRate:8
 - 「韓国産サザエ」→origin:「韓国産」、name:「サザエ」（産地を分離）
@@ -231,101 +164,68 @@ const PARSE_SYSTEM_LEGACY = (coName: string) => `あなたは水産卸売業者�
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
-  const requestId = crypto.randomUUID();
-  const userId = getJwtSub(req);
-
   try {
     const { text, messages, type, company, customers, products } = await req.json();
     const coName = company?.name || "株式会社神戸大商";
+    const year = tokyoYear();
 
     if (type === "parse") {
       // messages（会話履歴）があれば対話型(新)。無ければ従来型(旧フロント互換)。
       const interactive = Array.isArray(messages) && messages.length > 0;
 
       if (interactive) {
-        const system = PARSE_SYSTEM_V2(coName, customers || [], products || []);
-        let parsed: any = null;
-        let raw = "";
-        let finishReason: string | undefined;
-        let usageMetadata: unknown;
-        let errorMessage = "";
+        const system = PARSE_SYSTEM_V2(coName, customers || [], products || [], year);
+        let parsed: any;
         try {
-          const first = await callGeminiConvo(system, messages, 0.1, true);
-          raw = first.text;
-          finishReason = first.finishReason;
-          usageMetadata = first.usageMetadata;
-          try {
-            parsed = JSON.parse(extractJSON(raw));
-          } catch (firstParseError) {
-            // JSONモードでも崩れた場合は、同じ応答を短い修復プロンプトで1回だけ再処理する。
-            const repair = await callGeminiConvo(
-              "次のAI応答をJSONとして修復してください。JSONのみ返し、入力から認識できた項目はdocに残し、missingとunrecognizedも返してください。",
-              [{ role: "user", content: `元の応答:\n${truncate(raw, 12000)}` }],
-              0,
-              true,
-            );
-            raw = `${raw}\n--- repair ---\n${repair.text}`;
-            finishReason = repair.finishReason || finishReason;
-            usageMetadata = repair.usageMetadata || usageMetadata;
-            parsed = JSON.parse(extractJSON(repair.text));
-          }
-        } catch (e) {
-          errorMessage = String(e);
-          parsed = {
-            need_info: true,
-            message: "AIの応答を完全には解析できませんでした。認識できた内容を確認し、未認識項目を入力し直してください。",
-            missing: ["AI応答の解析"],
-            unrecognized: [{
-              field: "AI応答",
-              raw: truncate(raw, 500),
-              reason: errorMessage.includes("Gemini API error") ? "AI APIエラー" : "JSON形式ではありませんでした",
-            }],
-            doc: null,
-          };
+          const raw = await callGeminiConvo(system, messages, 0.1, true);
+          if (!raw.trim()) throw new Error("AI response was empty");
+          parsed = JSON.parse(extractJSON(raw));
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid AI response");
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : "AI request failed";
+          const rateLimit = reason === "Gemini API error: 429";
+          const providerError = reason.startsWith("Gemini API error:") || reason === "Gemini network error";
+          const errorCode = rateLimit ? "provider_rate_limit" : providerError ? "provider_error" : "invalid_response";
+          console.error("[ai-parse]", errorCode, providerError ? reason : "AI response could not be processed");
+          parsed = { need_info: true, errorCode, message: rateLimit
+            ? "AIサービスの利用制限に達しています。しばらく待って再試行するか、管理者に連絡してください。"
+            : providerError ? "AIサービスに接続できませんでした。管理者に連絡してください。"
+            : "AIからの応答を処理できませんでした。もう一度お試しください。", doc: null };
         }
-        parsed = normalizeParseResult(parsed);
-        await saveAiLog({
-          requestId,
-          userId,
-          operation: "parse",
-          inputMessages: messages,
-          rawResponse: raw,
-          parsedResponse: parsed,
-          status: errorMessage ? "error" : parsed.need_info ? "partial" : "complete",
-          errorMessage: errorMessage || undefined,
-          finishReason,
-          usageMetadata,
-        });
-        return jsonResponse(parsed, requestId);
+        if (typeof parsed.need_info !== "boolean") parsed.need_info = !parsed.doc;
+        parsed.missing = Array.isArray(parsed.missing) ? parsed.missing.filter(Boolean).slice(0, 20) : [];
+        parsed.unrecognized = Array.isArray(parsed.unrecognized) ? parsed.unrecognized.filter(Boolean).slice(0, 20) : [];
+        if (!parsed.need_info) {
+          applyExplicitTaxMultiplier(parsed, messages);
+          reconcileExplicitIncludedTotal(parsed, messages);
+        }
+        return new Response(JSON.stringify(parsed), { headers: { ...cors, "Content-Type": "application/json" } });
       }
 
       // ── 従来型（質問せず doc をそのまま返す） ──
-      const gemini = await callGemini(PARSE_SYSTEM_LEGACY(coName), text, 0.1, true);
-      const raw = gemini.text;
+      const raw = await callGemini(PARSE_SYSTEM_LEGACY(coName, year), text);
       let parsed: unknown;
       try {
         parsed = JSON.parse(extractJSON(raw));
       } catch {
         const raw2 = await callGemini("JSONのみ返す。説明不要。",
-          `次の入力から書類JSONを生成: ${text}\n形式: {"docType":"納品書","date":"${YR}-05-12","customer":"顧客名","items":[{"name":"品名","qty":数量,"unit":"kg","price":単価,"amount":合計,"taxRate":8,"taxIncluded":false}]}`,
-          0.1,
-          true,
-        );
-        parsed = JSON.parse(extractJSON(raw2.text));
+          `次の入力から書類JSONを生成: ${text}\n形式: {"docType":"納品書","date":"${year}-05-12","customer":"顧客名","items":[{"name":"品名","qty":数量,"unit":"kg","price":単価,"amount":合計,"taxRate":8,"taxIncluded":false}]}`);
+        parsed = JSON.parse(extractJSON(raw2));
       }
-      await saveAiLog({ requestId, userId, operation: "parse-legacy", inputMessages: [{ role: "user", content: text }], rawResponse: raw, parsedResponse: parsed, status: "complete", finishReason: gemini.finishReason, usageMetadata: gemini.usageMetadata });
-      return jsonResponse(parsed, requestId);
+      return new Response(JSON.stringify(parsed), { headers: { ...cors, "Content-Type": "application/json" } });
 
     } else {
       const system = `あなたは「${coName}」の業務サポートAIです。日本語で簡潔に回答してください。水産業の専門知識を活用してください。`;
       const result = await callGeminiConvo(system, messages || [], 0.7);
-      await saveAiLog({ requestId, userId, operation: "chat", inputMessages: messages || [], rawResponse: result.text, status: "complete", finishReason: result.finishReason, usageMetadata: result.usageMetadata });
-      return jsonResponse({ text: result.text }, requestId);
+      return new Response(JSON.stringify({ text: result }), { headers: { ...cors, "Content-Type": "application/json" } });
     }
 
   } catch (e) {
     console.error("Edge Function error:", e);
-    await saveAiLog({ requestId, userId, operation: "error", status: "error", errorMessage: String(e) });
-    return jsonResponse({ error: String(e) }, requestId, 500);
+    return new Response(JSON.stringify({ error: String(e) }), {
+      status: 500,
+      headers: { ...cors, "Content-Type": "application/json" },
+    });
   }
 });
+
