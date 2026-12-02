@@ -409,7 +409,10 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
         } else {
         const convo = [...(pendingParse || []), { role:"user", content:text.trim() }];
         const res = await aiParse(convo, co, customers, products);
-        if (res && res.need_info) {
+        if (res?.errorCode) {
+          setPendingParse(null);
+          setMsgs(m=>[...m,{ id:tid(), role:"assistant", text:res.message || "AIサービスに接続できませんでした。書類は保存されていません。" }]);
+        } else if (res && res.need_info) {
           // 不足情報・品名候補などを質問（揃うまで作成しない）
           const q = res.message || "もう少し情報が必要です。取引先・品名・数量・単価を教えてください。";
           const review = parseReviewContext(res, q);
