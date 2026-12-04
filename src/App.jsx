@@ -560,6 +560,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
 
 function HistoryView({ history, setHistory, co, products, setProducts, customers, setCustomers, user, role, initialStatus="active", previewMode=false }) {
   const [voidTarget,setVoidTarget]=useState(null);
+  const [cashSourceBusy,setCashSourceBusy]=useState(false);
   const [batchBusy,setBatchBusy]=useState(false);
   const batchLock=useRef(false);
   const [statusFilter,setStatusFilter]=useState(initialStatus);
@@ -596,6 +597,42 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const excludedLegacyDocument = sel?.docNo === "DEL-9102950006";
   const selectedView = sel ? viewFor(sel) : null;
   const amountLabel = view => view.total == null ? "\u8981\u78ba\u8a8d" : fm(view.total) + "\u5186";
+  const cashSources = role==='admin' && !previewMode && sel?.docType==='請求書' &&
+    sel.stockManaged===false && !sel.voidedAt && !selectedView.issue && sel.sourceIds?.length>1
+    ? sel.sourceIds.map(id=>history.find(doc=>doc.id===id))
+      .filter(source=>source?.convertedTo===sel.id && !source.voidedAt && !source.cashPaidRecordedAt)
+    : [];
+
+  async function excludeCashSource(source) {
+    const invoice = sel;
+    if (cashSourceBusy || !cashSources.includes(source)) return;
+    const remaining = selectedView.items.filter(item=>item.sourceDocumentId!==source.id);
+    if (!remaining.length || remaining.length===selectedView.items.length) {
+      alert('請求書と元の納品書の明細を確認してください。');
+      return;
+    }
+    const total = calcTax(remaining).total;
+    if (!window.confirm(
+      `${source.date} ${source.docNo} を現金受領済みとして請求対象から外します。\n` +
+      `請求額 ${fm(selectedView.total)} 円 → ${fm(total)} 円\n` +
+      '納品書と在庫記録はそのまま残ります。現金の受領を確認しましたか？'
+    )) return;
+    setCashSourceBusy(true);
+    try {
+      const updated = await db.excludeCashPaidSource(invoice,source.id,total);
+      setHistory(history=>history.map(doc=>{
+        if (doc.id===updated.id) return updated;
+        if (doc.id===source.id) return {...doc,convertedTo:null,convertedAt:null,cashPaidRecordedAt:updated.updatedAt};
+        return doc;
+      }));
+      try { setHistory(await db.getDocuments()); }
+      catch { alert('請求書は保存済みです。最新情報を取得できませんでした。'); }
+    } catch (error) {
+      alert('請求対象から外せませんでした: '+error.message);
+    } finally {
+      setCashSourceBusy(false);
+    }
+  }
 
   const filt = (history||[]).filter(h=>
     (statusFilter==="all"||(statusFilter==="active"&&!h.voidedAt&&!h.convertedTo)||(statusFilter==="billable"&&isBillable(h))||(statusFilter==="review"&&!h.voidedAt&&h.stockManaged==null))&&
@@ -857,10 +894,17 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       </div>
     </Modal>}
     {sel&&<Modal title={sel.docType + " - " + sel.customer} onClose={()=>setSel(null)}>
-      {sel.docType==='納品書'&&!sel.voidedAt&&!sel.convertedTo&&<PcaReadiness doc={{...sel,docType:'請求書',date:tod()}} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={()=>{}}/>}
+      {isBillable(sel)&&<PcaReadiness doc={{...sel,docType:'請求書',date:tod()}} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={()=>{}}/>}
       {[["書類番号",sel.docNo],["日付",sel.date],["入金期日",sel.dueDate],["件名",displayInvoiceSubject(sel)],["作成者",sel.savedBy]].map(([l,v])=>v?<div key={l} style={{ display:"flex", gap:8, padding:"5px 0", borderBottom:"1px solid #f3f4f6", fontSize:13 }}><span style={{ color:"#6b7280", minWidth:80 }}>{l}</span><span>{v}</span></div>:null)}
       <p style={{fontSize:12,color:'#64748b'}}>{documentStatus(sel)}{sel.voidReason ? ' / '+sel.voidReason : ''}</p>
       {sel.sourceIds?.length>0&&<p style={{fontSize:12}}>{'\u5143\u306e\u7d0d\u54c1\u66f8: '}{sel.sourceIds.map(id=>history.find(d=>d.id===id)?.docNo||id).join(', ')}</p>}
+      {cashSources.length>0&&<details style={{fontSize:13,marginBottom:10}}>
+        <summary style={{cursor:'pointer'}}>現金受領済みの納品書を請求対象から外す</summary>
+        {cashSources.map(source=><div key={source.id} style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,padding:'5px 0'}}>
+          <span style={{flex:1}}>{source.date} {source.docNo} ・ {amountLabel(viewFor(source))}</span>
+          <Btn small disabled={cashSourceBusy} onClick={()=>excludeCashSource(source)}>請求対象から外す</Btn>
+        </div>)}
+      </details>}
       {selectedView.items.map((it,i)=><div key={i} style={{ display:"flex", justifyContent:"space-between", fontSize:12, padding:"4px 0", borderBottom:"1px solid #f3f4f6" }}>
         <span>{(it.origin?it.origin+" ":"") + it.name + " × " + it.qty + it.unit}</span><span style={{ fontWeight:500 }}>{fm(it.amount) + "円"}</span>
       </div>)}
@@ -882,7 +926,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
         <div style={{fontWeight:600,fontSize:15}}>{(selectedView.issue&&selectedView.total!=null ? "\u4fdd\u5b58\u984d\uff08\u53c2\u8003\uff09: " : "\u5408\u8a08: ") + amountLabel(selectedView)}</div>
       </div>
       <div style={{ display:"flex", gap:8, marginTop:14, flexWrap:"wrap" }}>
-        {!sel.voidedAt&&!sel.convertedTo&&(sel.docType==="見積書"||sel.docType==="納品書")&&<Btn variant="blue" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"請求書")}>📄 請求書に変換</Btn>}
+        {(isBillable(sel)||(!sel.voidedAt&&!sel.convertedTo&&sel.docType==="見積書"))&&<Btn variant="blue" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"請求書")}>📄 請求書に変換</Btn>}
         {!sel.voidedAt&&sel.docType==="見積書"&&<Btn variant="ghost" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"納品書")}>📋 納品書に変換</Btn>}
         <Btn variant="green" disabled={Boolean(selectedView.issue)} onClick={()=>copyDoc(sel)}>📋 コピー作成（当日）</Btn>
          <Btn variant="red" disabled={Boolean(sel.voidedAt||sel.convertedTo)} onClick={()=>{setVoidTarget(sel);setSel(null);}}>{'\u53d6\u6d88'}</Btn>
@@ -906,7 +950,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           if(added.length || removed.length!==1)throw new Error('重複明細は1件ずつ修正してください。');
           if(role!=='admin'||previewMode)throw new Error('重複明細の修正は管理者のみ実行できます。');
           const source=history.find(h=>h.id===removed[0]);
-          if(!source || source.stockManaged!==false || source.items?.length!==1)throw new Error('元の納品書と在庫履歴を確認してください。');
+          if(!source || source.stockManaged!==false || source.items?.length!==1)throw new Error('元の納品書を確認してください。現金を受領済みの場合は請求書の詳細から「現金受領済みの納品書を請求対象から外す」を選んでください。');
           const line=source.items[0];
           if(!window.confirm(`${source.docNo} の ${line.name} ${line.qty}${line.unit||''} を重複として請求書から除き、元の納品書を取消します。\n取消履歴は残り、在庫は変更しません。\n原票を確認した上で実行しますか？`))return;
           updated=await db.removeDuplicateInvoiceSource(editTarget.id,normalized,removed[0]);

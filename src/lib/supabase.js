@@ -50,6 +50,11 @@ const dbImpl = {
   async removeDuplicateInvoiceSource(id, doc, sourceId) {
     return resultDocument(await workflow('remove_duplicate_source',{id,expectedUpdatedAt:doc.updatedAt,doc:documentPayload(doc),sourceId}));
   },
+  async excludeCashPaidSource(invoice, sourceId, expectedAmount) {
+    return resultDocument(await workflow('exclude_cash_paid_source',{
+      id:invoice.id,expectedUpdatedAt:invoice.updatedAt,sourceId,expectedAmount,
+    }));
+  },
   async voidDocument(id, reason, reverseStock=false) {
     return resultDocument(await workflow('void',{id,reason,reverseStock}));
   },
