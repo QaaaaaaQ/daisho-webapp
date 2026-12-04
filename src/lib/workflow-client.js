@@ -44,14 +44,16 @@ export function mapDocument(row) {
     inventoryStatus:(row.inventory_reservations||[]).some(r=>r.status==='reserved')?'reserved':(row.inventory_reservations||[]).some(r=>r.status==='shipped')?'shipped':(row.inventory_reservations||[]).some(r=>r.status==='released')?'released':null,
     voidedAt:row.voided_at,
     voidReason:row.void_reason,convertedTo:row.converted_to_document_id,convertedAt:row.converted_at,
-    sourceIds:row.source_document_ids||[],taxSummary:row.tax_summary,workflowVersion:row.workflow_version
+    sourceIds:row.source_document_ids||[],taxSummary:row.tax_summary,workflowVersion:row.workflow_version,
+    cashPaidRecordedAt:row.cash_paid_recorded_at
   };
 }
 export function isBillable(doc) {
-  return doc.docType==='\u7d0d\u54c1\u66f8' && !doc.voidedAt && !doc.convertedTo;
+  return doc.docType==='\u7d0d\u54c1\u66f8' && !doc.voidedAt && !doc.convertedTo && !doc.cashPaidRecordedAt;
 }
 export function documentStatus(doc) {
   if(doc.voidedAt) return '\u53d6\u6d88\u6e08';
+  if(doc.cashPaidRecordedAt) return '現金受領済み・請求対象外';
   if(doc.convertedTo) return '\u8acb\u6c42\u66f8\u306b\u307e\u3068\u3081\u6e08';
   if(doc.inventoryMode==='reserve') {
     if(doc.inventoryStatus==='shipped') return '\u51fa\u8377\u6e08\uff08\u4e88\u7d04\u51fa\u8377\uff09';
