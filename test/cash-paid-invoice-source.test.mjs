@@ -24,7 +24,7 @@ test('exclude a two-line cash sale while preserving its delivery and stock', asy
       '20261130012723_invoice_shipping_fee.sql',
       '20261130015454_append_missing_shipment.sql',
       '20261130052117_remove_duplicate_invoice_source.sql',
-      '20261204055232_exclude_cash_paid_invoice_source.sql',
+      '20261204055654_exclude_cash_paid_invoice_source.sql',
     ]) {
       const sql = await readFile(new URL('../supabase/migrations/' + name, import.meta.url), 'utf8');
       await pg.exec(sql.replace(/\r\n/g, '\n'));
