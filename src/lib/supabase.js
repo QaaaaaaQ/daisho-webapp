@@ -65,7 +65,8 @@ const dbImpl = {
 
   // ── Company ────────────────────────────────────────────────
   async getCompany() {
-    const { data, error } = await supabase.from("company_settings").select("*").limit(1).maybeSingle();
+    const fields = "id,name,manager,addr,tel,fax,reg_no,bank_a,bank_b,admin_emails,seal_img,person_seal_img,logo_img";
+    const { data, error } = await supabase.from("company_settings").select(fields).limit(1).maybeSingle();
     if (error) throw error;
     if (!data) return null;
     return { name: data.name, manager: data.manager, addr: data.addr, tel: data.tel, fax: data.fax,

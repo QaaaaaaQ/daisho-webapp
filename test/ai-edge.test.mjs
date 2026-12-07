@@ -20,28 +20,28 @@ const google=parts=>new Response(JSON.stringify({candidates:[{content:{parts},fi
 
 test('provider quota errors are distinguished from unreadable input',async()=>{
   const handler=await handlerFor(async()=>new Response('{}',{status:429}));
-  const data=await (await handler(request('12/3 平家茶屋 真河豚ドレス20キロ×1700 税込納品書'))).json();
+  const data=await (await handler(request('12/3 検証用商店 真河豚ドレス20キロ×1700 税込納品書'))).json();
   assert.equal(data.errorCode,'provider_rate_limit');
   assert.match(data.message,/利用制限/);
 });
 
 test('billing failures give a clear message and do not pretend to have parsed a draft',async()=>{
  const handler=await handlerFor(async()=>new Response('{}',{status:402}));
- const data=await (await handler(request('12/3 平家茶屋 真河豚ドレス20キロ×1700 税込納品書'))).json();
+ const data=await (await handler(request('12/3 検証用商店 真河豚ドレス20キロ×1700 税込納品書'))).json();
  assert.equal(data.errorCode,'provider_billing'); assert.match(data.message,/料金または残高/);assert.equal(data.doc,null);
 });
 
 test('extracts final response text after non-text parts and preserves explicit units',async()=>{
-  const doc={docType:'納品書',date:'2026-12-03',customer:'下関グランドホテル',amount:15700,items:[{name:'虎河豚アラ',qty:6.7,unit:'kg',price:1800,amount:12060,taxRate:8,taxIncluded:true},{name:'ベビーホタテ',qty:2.8,unit:'kg',price:1300,amount:3640,taxRate:8,taxIncluded:true}]};
+  const doc={docType:'納品書',date:'2026-12-03',customer:'検証用ホテル',amount:15700,items:[{name:'虎河豚アラ',qty:6.7,unit:'kg',price:1800,amount:12060,taxRate:8,taxIncluded:true},{name:'ベビーホタテ',qty:2.8,unit:'kg',price:1300,amount:3640,taxRate:8,taxIncluded:true}]};
   const handler=await handlerFor(async()=>google([{thoughtSignature:'opaque'}, {text:JSON.stringify({need_info:false,doc})}]));
-  const data=await (await handler(request('12/3 下関グランドホテル 虎河豚アラ6.7キロ×1800 ベビーホタテ2.8キロ×1300 15700税込 納品書'))).json();
+  const data=await (await handler(request('12/3 検証用ホテル 虎河豚アラ6.7キロ×1800 ベビーホタテ2.8キロ×1300 15700税込 納品書'))).json();
   assert.equal(data.need_info,false);assert.equal(data.doc.items[1].unit,'kg');assert.equal(data.doc.amount,15700);
 });
 
 test('keeps recognized draft data while requesting clarification',async()=>{
-  const partial={docType:'納品書',customer:'平家茶屋',items:[{name:'真河豚ドレス',qty:20,unit:'kg'}]};
+  const partial={docType:'納品書',customer:'検証用商店',items:[{name:'真河豚ドレス',qty:20,unit:'kg'}]};
   const handler=await handlerFor(async()=>google([{text:JSON.stringify({need_info:true,message:'単価を確認してください',doc:partial})}]));
-  const data=await (await handler(request('平家茶屋 真河豚ドレス20キロ 納品書'))).json();
+  const data=await (await handler(request('検証用商店 真河豚ドレス20キロ 納品書'))).json();
   assert.equal(data.need_info,true);assert.equal(data.doc.items[0].unit,'kg');
 });
 
