@@ -6,18 +6,18 @@
 -- ① 会社設定（全員で共有・1行のみ）
 CREATE TABLE IF NOT EXISTS company_settings (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  name        TEXT DEFAULT '株式会社 神戸大商',
-  manager     TEXT DEFAULT '経理担当　秦',
-  addr        TEXT DEFAULT '〒532-0011 大阪市淀川区西中島４丁目７番１８号',
-  tel         TEXT DEFAULT 'TEL:06-6379-3451',
-  fax         TEXT DEFAULT 'FAX:06-6379-3461',
-  reg_no      TEXT DEFAULT 'T4120001218286',
-  bank_a      TEXT DEFAULT 'りそな銀行　新大阪駅前支店　普通0436583',
-  bank_b      TEXT DEFAULT '三井住友銀行　神戸営業部　普通預金1663502',
+  name        TEXT DEFAULT '',
+  manager     TEXT DEFAULT '',
+  addr        TEXT DEFAULT '',
+  tel         TEXT DEFAULT '',
+  fax         TEXT DEFAULT '',
+  reg_no      TEXT DEFAULT '',
+  bank_a      TEXT DEFAULT '',
+  bank_b      TEXT DEFAULT '',
   pca_bank_account_code TEXT NOT NULL DEFAULT '',
   pca_bank_subaccount_code TEXT NOT NULL DEFAULT '',
   pca_receivable_account_code TEXT NOT NULL DEFAULT '',
-  admin_emails TEXT DEFAULT 'shin@kobedaisho.com',
+  admin_emails TEXT DEFAULT '',
   updated_at  TIMESTAMPTZ DEFAULT NOW()
 );
 

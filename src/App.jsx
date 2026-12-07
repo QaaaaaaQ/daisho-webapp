@@ -59,7 +59,6 @@ const isDocReq = (t) => {
   return !!(t.match(/作成|お願い|発行|作る|欲しい|ください/) || t.match(/[×x＊*]/) || t.match(/\d+円/) || t.match(/\d+kg/i) ||
     t.match(/[1-9]\d*\s*[枚本個パック袋箱ケース]/) || t.match(/\d+,\d+/) || t.length > 80);
 };
-const DEFAULT_CO = { name:"株式会社 神戸大商", manager:"経理担当　秦", addr:"〒532-0011 大阪市淀川区西中島４丁目７番１８号", tel:"TEL:06-6379-3451", fax:"FAX:06-6379-3461", regNo:"T4120001218286", bankA:"りそな銀行　新大阪駅前支店　普通0436583", bankB:"三井住友銀行　神戸営業部　普通預金1663502", adminEmails:"shin@kobedaisho.com" };
 const N = "#1a2744";
 const INP = { width:"100%", padding:"7px 9px", border:"1px solid #d1d5db", borderRadius:6, fontSize:13, fontFamily:"inherit", background:"#fff", color:"#111", outline:"none" };
 const SEL = { ...INP };
@@ -384,7 +383,7 @@ function parseReviewContext(result, question) {
 }
 
 export function ChatView({ co, products, customers, history, setHistory, setProducts, setCustomers, user }) {
-  const [msgs, setMsgs] = useState([{ role:"assistant", text:"こんにちは！\n自然な言葉で書類を作成できます。\n例：「5/5 平家茶屋 真河豚ドレス30×1,700円 税込 納品書お願いします」" }]);
+  const [msgs, setMsgs] = useState([{ role:"assistant", text:"こんにちは！\n自然な言葉で書類を作成できます。\n例：「5/5 サンプル商店 真河豚ドレス30×1,700円 税込 納品書お願いします」" }]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [docStates, setDocStates] = useState({});
@@ -393,7 +392,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
   const [pendingParse, setPendingParse] = useState(null); // 書類作成の質問ループ中の会話履歴
   const bottomRef = useRef(null);
   const quickSaveLocks = useRef(new Set());
-  const SUGG = ["5/5 平家茶屋 真河豚ドレス30×1,700円 税込 納品書","4月分 TEN&A さざえ請求書","藤屋 まふぐ刺身6パック×6,600円 納品書"];
+  const SUGG = ["5/5 サンプル商店 真河豚ドレス30×1,700円 税込 納品書","4月分 サンプル水産 さざえ請求書","サンプル食堂 まふぐ刺身6パック×6,600円 納品書"];
   useEffect(()=>{ bottomRef.current?.scrollIntoView({ behavior:"smooth" }); }, [msgs, loading]);
 
   const send = async (text) => {
@@ -544,7 +543,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
       <div style={{ display:"flex", gap:8, alignItems:"flex-end" }}>
         <textarea aria-label="メッセージ" value={input} onChange={e=>setInput(e.target.value)}
           onKeyDown={e=>{ if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){ e.preventDefault(); send(input); } }}
-          placeholder={window.innerWidth<=600 ? "取引先・商品・数量を入力" : "例：5/5 平家茶屋 真河豚ドレス30×1,700円 税込 納品書（Shift+Enterで改行）"}
+          placeholder={window.innerWidth<=600 ? "取引先・商品・数量を入力" : "例：5/5 サンプル商店 真河豚ドレス30×1,700円 税込 納品書（Shift+Enterで改行）"}
           style={{ flex:1, padding:"9px 11px", border:"1px solid #e5e7eb", borderRadius:8, fontSize:13, fontFamily:"inherit", outline:"none", resize:"none", minHeight:42, maxHeight:110, lineHeight:1.5 }}
           rows={1} onInput={e=>{ e.target.style.height="auto"; e.target.style.height=Math.min(e.target.scrollHeight,110)+"px"; }}
         />
@@ -1240,13 +1239,13 @@ function CustomersView({ customers, setCustomers }) {
     {m==="edit"&&<Modal title={f.id?"顧客編集":"顧客登録"} onClose={()=>setM(null)}>
       <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
         <Field label="顧客コード"><input style={INP} value={f.code||""} onChange={e=>upd("code",e.target.value)} placeholder="C001"/></Field>
-        <Field label="顧客名 *"><input style={INP} value={f.name||""} onChange={e=>upd("name",e.target.value)} placeholder="平家茶屋"/></Field>
+        <Field label="顧客名 *"><input style={INP} value={f.name||""} onChange={e=>upd("name",e.target.value)} placeholder="サンプル商店"/></Field>
         <Field label="住所"><input style={INP} value={f.addr||""} onChange={e=>upd("addr",e.target.value)}/></Field>
         <Field label="担当者"><input style={INP} value={f.contact||""} onChange={e=>upd("contact",e.target.value)}/></Field>
         <Field label="TEL"><input style={INP} value={f.tel||""} onChange={e=>upd("tel",e.target.value)}/></Field>
         <Field label="支払いサイト（日）"><input style={INP} type="number" value={f.dueDays||30} onChange={e=>upd("dueDays",e.target.value)}/></Field>
       </div>
-      <Field label="振込先（請求書デフォルト）"><input style={{ ...INP, marginTop:4 }} value={f.bank||""} onChange={e=>upd("bank",e.target.value)} placeholder="りそな銀行..."/></Field>
+      <Field label="振込先（請求書デフォルト）"><input style={{ ...INP, marginTop:4 }} value={f.bank||""} onChange={e=>upd("bank",e.target.value)}/></Field>
       <Field label="備考"><input style={{ ...INP, marginTop:4 }} value={f.note||""} onChange={e=>upd("note",e.target.value)}/></Field>
       <div style={{ display:"flex", gap:8, marginTop:14, justifyContent:"flex-end" }}>
         <Btn onClick={()=>setM(null)}>キャンセル</Btn>
@@ -1285,19 +1284,19 @@ function SealUploader({ label, value, onChange }) {
 function SettingsView({ co, setCo }) {
   const [c, setC] = useState({ ...co });
   const save = async () => { try { await db.saveCompany(c); setCo(c); alert("保存しました"); } catch (e) { alert("設定保存エラー: " + e.message); } };
-  const f = (label, key, ph) => <Field label={label}><input style={INP} value={c[key]||""} onChange={e=>setC(x=>({...x,[key]:e.target.value}))} placeholder={ph}/></Field>;
+  const f = (label, key) => <Field label={label}><input style={INP} value={c[key]||""} onChange={e=>setC(x=>({...x,[key]:e.target.value}))}/></Field>;
   return <div style={{ padding:20, maxWidth:560, overflowY:"auto", height:"100%" }}>
     <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:18, marginBottom:14 }}>
       <div style={{ fontWeight:600, fontSize:14, marginBottom:14, paddingBottom:8, borderBottom:"1px solid #f0f0f0" }}>🏢 自社情報</div>
-      {f("会社名","name","株式会社 神戸大商")}
-      {f("担当者名","manager","経理担当　秦")}
-      {f("住所","addr","〒532-0011 大阪市淀川区...")}
-      {f("TEL","tel","TEL:06-6379-3451")}
-      {f("FAX","fax","FAX:06-6379-3461")}
-      {f("適格請求書登録番号","regNo","T4120001218286")}
-      {f("振込先A（主）","bankA","りそな銀行 新大阪駅前支店 普通0436583")}
-      {f("振込先B（副）","bankB","三井住友銀行 神戸営業部 普通預金1663502")}
-      {f("管理者メール（カンマ区切り）","adminEmails","shin@kobedaisho.com")}
+      {f("会社名","name")}
+      {f("担当者名","manager")}
+      {f("住所","addr")}
+      {f("TEL","tel")}
+      {f("FAX","fax")}
+      {f("適格請求書登録番号","regNo")}
+      {f("振込先A（主）","bankA")}
+      {f("振込先B（副）","bankB")}
+      {f("管理者メール（カンマ区切り）","adminEmails")}
       <div style={{ fontSize:11, color:"#6b7280", marginBottom:10 }}>管理者は全員の発行履歴・明細CSVを閲覧できます。普通ユーザーは自分の作成分のみです。</div>
       <Btn variant="primary" onClick={save} small>保存</Btn>
     </div>
@@ -1328,7 +1327,7 @@ function LoginScreen({ onSignIn }) {
         <span style={{ fontSize:24, fontWeight:"bold", color:"#4ade80", letterSpacing:4 }}>DAISHO</span>
       </div>
       <h1 style={{ color:"#fff", fontSize:18, fontWeight:300, letterSpacing:2, marginBottom:6 }}>業務書類 AIシステム</h1>
-      <p style={{ color:"rgba(255,255,255,0.4)", fontSize:13, marginBottom:28 }}>株式会社神戸大商</p>
+      <p style={{ color:"rgba(255,255,255,0.4)", fontSize:13, marginBottom:28 }}>DAISHO</p>
       <div style={{ background:"rgba(255,255,255,0.06)", border:"0.5px solid rgba(255,255,255,0.15)", borderRadius:12, padding:26 }}>
         <p style={{ color:"rgba(255,255,255,0.5)", fontSize:13, marginBottom:18 }}>Google Workspaceアカウントでログイン</p>
         <button onClick={async()=>{ setLoading(true); try { await onSignIn(); } catch (e) { alert("ログインエラー: " + e.message); } finally { setLoading(false); } }} disabled={loading}
@@ -1345,7 +1344,7 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [appLoading, setAppLoading] = useState(true);
   const [history, setHistory] = useState([]);
-  const [co, setCo] = useState(DEFAULT_CO);
+  const [companyState, setCompanyState] = useState(null);
   const [products, setProducts] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [tab, setTab] = useState(()=>initialTab(window.innerWidth));
@@ -1357,22 +1356,36 @@ export default function App() {
   const [previewUsers,setPreviewUsers]=useState(null);
   const [previewError,setPreviewError]=useState('');
   const [sideOpen, setSideOpen] = useState(window.innerWidth > 600);
+  const userId = session?.user?.id;
 
   useEffect(()=>{
     supabase.auth.getSession().then(({ data:{ session }, error })=>{ if (error) console.error(error); setSession(session); setAppLoading(false); }).catch((error)=>{ console.error(error); setAppLoading(false); });
-    const { data:{ subscription } } = supabase.auth.onAuthStateChange((_e,s)=>setSession(s));
+    const { data:{ subscription } } = supabase.auth.onAuthStateChange((_e,s)=>{
+      if(!s) setCompanyState(null);
+      setSession(s);
+    });
     return ()=>subscription.unsubscribe();
   }, []);
+
+  useEffect(()=>{
+    if (!userId) return;
+    let active = true;
+    db.getCompany().then(company=>{
+      if (active) setCompanyState({ userId, company, error:false });
+    }).catch(()=>{
+      if (active) setCompanyState({ userId, company:null, error:true });
+    });
+    return ()=>{ active = false; };
+  }, [userId]);
 
   useEffect(()=>{
     if (!session) return;
     let active=true;
     (async()=>{
       try {
-        const [docs, company, prods, custs, userRole] = await Promise.all([db.getDocuments(), db.getCompany(), db.getProducts(), db.getCustomers(), db.getUserRole()]);
+        const [docs, prods, custs, userRole] = await Promise.all([db.getDocuments(), db.getProducts(), db.getCustomers(), db.getUserRole()]);
         if(!active)return;
         setHistory(docs||[]);
-        if (company) setCo({...DEFAULT_CO,...company});
         setProducts(prods||[]);
         setCustomers(custs||[]);
         setRole(userRole||"employee");
@@ -1413,7 +1426,13 @@ export default function App() {
 
   if (appLoading) return <div style={{ display:"flex", alignItems:"center", justifyContent:"center", height:"100vh", fontFamily:"sans-serif", color:"#6b7280", fontSize:14 }}>読み込み中...</div>;
   if (!session) return <LoginScreen onSignIn={signInWithGoogle}/>;
+  if (companyState?.userId !== userId) return <main role="status" style={{padding:24}}>会社設定を読み込み中...</main>;
+  if (companyState.error) return <main role="alert" style={{padding:24}}>
+    会社設定を取得できませんでした。 <button onClick={()=>window.location.reload()}>再読み込み</button>
+  </main>;
 
+  const co = companyState.company || {};
+  const setCo = company => setCompanyState(current=>current?.userId===userId ? {...current,company} : current);
   const user = session.user;
   const name = user.user_metadata?.full_name || user.email;
   const avatar = user.user_metadata?.avatar_url
@@ -1482,6 +1501,7 @@ export default function App() {
       {previewUsers&&<div style={{padding:12,background:'#eff6ff'}}><label>確認するスタッフ <select defaultValue="" onChange={e=>{const selected=previewUsers.find(u=>u.user_id===e.target.value);if(selected)startPreview(selected);}}><option value="">選択してください</option>{previewUsers.map(u=><option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label> <button onClick={()=>setPreviewUsers(null)}>閉じる</button>{!previewUsers.length&&<span> スタッフが登録されていません。</span>}</div>}
       {previewUser&&<div role="status" style={{padding:10,background:'#fef3c7',color:'#78350f',display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}><span>スタッフ画面の確認：{previewUser.email}（読み取り専用・実際の権限は変更されません）</span><button onClick={endPreview}>管理者に戻る</button></div>}
       {loadError&&<div role="alert" style={{padding:14,background:'#fef2f2',color:'#b91c1c'}}>{'\u30c7\u30fc\u30bf\u53d6\u5f97\u5931\u6557: '}{loadError} <button onClick={()=>window.location.reload()}>{'\u518d\u8aad\u8fbc'}</button></div>}
+      {!companyState.company&&<div role="status" style={{padding:12}}>会社情報が未登録です。管理者が「マスター・設定 → 会社・設定」で登録してください。</div>}
       <div style={{ flex:1, overflow:"hidden" }}>
         {tab==="home"&&<HomeDashboard history={visibleHistory} products={products} onNavigate={(tab,filter="")=>{setRouteFilter(filter);setTab(tab);}}/>}
         {tab==="masters"&&<div style={{display:'flex',flexDirection:'column',height:'100%'}}><div style={{padding:10,display:'flex',gap:8}}><Btn onClick={()=>setMasterTab('customers')}>顧客マスター</Btn>{effectiveRole==='admin'&&<><Btn onClick={()=>setMasterTab('settings')}>会社・設定</Btn><Btn onClick={()=>setMasterTab('events')}>入力・エラー記録</Btn></>}</div><div style={{flex:1,overflow:'auto'}}>{masterTab==='customers'?<CustomersView customers={customers} setCustomers={setCustomers}/>:effectiveRole==='admin'?(masterTab==='events'?<InputEventsPanel db={db}/>:<SettingsView co={co} setCo={setCo}/>):<div style={{padding:20}}>管理者権限が必要です</div>}</div></div>}
