@@ -1,0 +1,79 @@
+.workspace-theme :focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+}
+
+.workspace-icon { display: block; width: 17px; height: 17px; flex-shrink: 0; }
+
+.workspace-button, .workspace-icon-button, .workspace-input {
+  font: inherit;
+  font-size: 14px;
+  min-height: 34px;
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  color: var(--text);
+}
+.workspace-button, .workspace-icon-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.workspace-icon-button { width: 34px; padding: 0; border-color: transparent; }
+.workspace-button:hover:not(:disabled), .workspace-icon-button:hover { background: var(--subtle); }
+.workspace-button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.workspace-button.is-primary { background: var(--accent); color: white; border-color: var(--accent); }
+.workspace-button.is-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.workspace-button.is-danger { color: var(--danger); }
+.workspace-button.is-danger:hover:not(:disabled) { background: var(--danger-soft); }
+.workspace-button:disabled { cursor: not-allowed; opacity: .5; }
+.workspace-input { min-width: 0; border: 1px solid var(--control-border); padding: var(--space-1) var(--space-2); }
+
+.workspace-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.workspace-notice.is-error { background: var(--danger-soft); color: var(--danger); }
+.workspace-notice.is-warning { background: var(--warning-soft); color: var(--warning); }
+.workspace-notice.is-success { background: var(--success-soft); color: var(--success); }
+.workspace-notice .workspace-icon-button { background: transparent; flex-shrink: 0; }
+
+.master-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.master-table th, .master-table td { border-bottom: 1px solid var(--border); padding: var(--space-1) var(--space-2); text-align: left; }
+.master-table th { position: sticky; z-index: 1; top: 0; background: var(--page); font-size: 12px; white-space: nowrap; }
+.master-table td { vertical-align: middle; }
+.master-table tbody tr:hover { background: var(--page); }
+.master-table td.metric { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.master-table td.metric.is-negative { color: var(--danger); font-weight: 600; }
+.master-table td.metric.is-profit { color: var(--success); }
+.master-table td.metric.is-low-margin { color: var(--warning); }
+.workspace-field { display: grid; gap: var(--space-1); min-width: 0; align-content: start; }
+.workspace-field > span { color: var(--muted); font-size: var(--font-small); font-weight: 600; }
+.workspace-field > .workspace-input { width: 100%; box-sizing: border-box; }
+.workspace-section { padding: var(--space-4) 0; border-bottom: 1px solid var(--border); }
+.workspace-section-header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.workspace-section-header h2 { margin: 0; font-size: var(--font-heading); line-height: 1.4; font-weight: 600; }
+.workspace-section-header p { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--font-body); line-height: 1.5; }
+.workspace-badge { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: var(--control-radius); font-size: var(--font-small); font-weight: 600; background: var(--subtle); color: var(--text); white-space: nowrap; }
+.workspace-badge.is-info { background: var(--accent-soft); color: var(--accent); }
+.workspace-badge.is-success { background: var(--success-soft); color: var(--success); }
+.workspace-badge.is-warning { background: var(--warning-soft); color: var(--warning); }
+.workspace-badge.is-error { background: var(--danger-soft); color: var(--danger); }
+.workspace-empty { padding: var(--space-4) 0; color: var(--muted); font-size: var(--font-body); }
+.workspace-empty p { margin: 0 0 var(--space-2); }
+
+@media (max-width: 600px) {
+  .workspace-field > .workspace-input { min-height: 44px; font-size: 16px; }
+}

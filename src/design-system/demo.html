@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workspace UI 1.0</title>
+  <link rel="stylesheet" href="./tokens.css">
+  <link rel="stylesheet" href="./primitives.css">
+  <style>
+    body { margin: 0; background: #f7f8fa; }
+    main { max-width: 860px; margin: auto; padding: 24px; background: var(--surface); }
+    h1 { margin: 0; font-size: 26px; }
+    .spec-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3); }
+    .spec-row > .workspace-field { flex: 1 1 12rem; }
+    .spec-caption { color: var(--muted); font-size: var(--font-body); }
+    .spec-table { overflow-x: auto; }
+    @media (max-width: 600px) { main { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <main class="workspace-theme">
+    <header><h1>Workspace UI 1.0</h1><p class="spec-caption">業務アプリ向けの共通コンポーネント</p></header>
+    <section class="workspace-section" aria-labelledby="table-title">
+      <header class="workspace-section-header"><div><h2 id="table-title">書類一覧</h2><p>検索フォームとデータテーブル</p></div></header>
+      <div class="spec-row">
+        <label class="workspace-field"><span>取引先</span><input class="workspace-input" placeholder="取引先を検索"></label>
+        <label class="workspace-field"><span>書類種別</span><select class="workspace-input"><option>全書類</option><option>納品書</option></select></label>
+      </div>
+      <div class="spec-table">
+        <table class="master-table">
+          <thead><tr><th scope="col">書類番号</th><th scope="col">取引先</th><th scope="col">状態</th><th scope="col">金額</th></tr></thead>
+          <tbody>
+            <tr><td>DEL-TEST-101</td><td>サンプル商事</td><td><span class="workspace-badge is-success">保存</span></td><td class="metric">5,616円</td></tr>
+            <tr><td>INV-TEST-102</td><td>サンプル水産</td><td><span class="workspace-badge is-warning">要確認</span></td><td class="metric">8,650円</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="workspace-section" aria-labelledby="status-title">
+      <header class="workspace-section-header"><h2 id="status-title">ボタンと状態</h2></header>
+      <div class="spec-row" aria-label="ボタン見本">
+        <button type="button" class="workspace-button is-primary">保存</button>
+        <button type="button" class="workspace-button">条件をクリア</button>
+        <button type="button" class="workspace-button is-danger">削除</button>
+        <button type="button" class="workspace-button" disabled>保存中…</button>
+      </div>
+      <p class="workspace-notice is-success">会社設定を保存しました。</p>
+      <p class="workspace-notice is-warning">在庫数を確認してください。</p>
+      <p class="workspace-notice is-error">記録を取得できませんでした。</p>
+      <div class="workspace-empty"><p>条件に一致する記録がありません。</p></div>
+    </section>
+  </main>
+</body>
+</html>
