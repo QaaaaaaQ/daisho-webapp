@@ -1,0 +1,122 @@
+{
+  "before-01-phone-sales": {
+    "width": 390,
+    "height": 664,
+    "documentWidth": 390,
+    "productWidth": 358,
+    "qtyY": 797,
+    "saveY": 1257
+  },
+  "before-03-phone-products": {
+    "width": 390,
+    "height": 664,
+    "documentWidth": 390,
+    "productWidth": 716,
+    "qtyY": null,
+    "saveY": null
+  },
+  "before-05-phone-customers": {
+    "width": 390,
+    "height": 664,
+    "documentWidth": 390,
+    "productWidth": 390,
+    "qtyY": null,
+    "saveY": null
+  },
+  "before-06-phone-inventory": {
+    "width": 390,
+    "height": 664,
+    "documentWidth": 390,
+    "productWidth": null,
+    "qtyY": null,
+    "saveY": null
+  },
+  "before-07-phone-payments": {
+    "width": 390,
+    "height": 664,
+    "documentWidth": 390,
+    "productWidth": null,
+    "qtyY": null,
+    "saveY": null
+  },
+  "before-09-desktop-products": {
+    "width": 1440,
+    "height": 900,
+    "documentWidth": 1440,
+    "productWidth": 1235,
+    "qtyY": null,
+    "saveY": null
+  },
+  "after-01-phone-sales": {
+    "width": 390,
+    "height": 664,
+    "documentWidth": 390,
+    "productWidth": 358,
+    "qtyY": 535,
+    "saveY": 656
+  },
+  "after-02-phone-sales-details": {
+    "width": 390,
+    "height": 664,
+    "documentWidth": 390,
+    "productWidth": 358,
+    "qtyY": 229,
+    "saveY": 656
+  },
+  "after-03-phone-products": {
+    "width": 390,
+    "height": 664,
+    "documentWidth": 390,
+    "productWidth": 390,
+    "qtyY": null,
+    "saveY": null
+  },
+  "after-04-phone-products-details": {
+    "width": 390,
+    "height": 664,
+    "documentWidth": 390,
+    "productWidth": 390,
+    "qtyY": null,
+    "saveY": null
+  },
+  "after-08-phone-320-products": {
+    "width": 320,
+    "height": 740,
+    "documentWidth": 320,
+    "productWidth": 320,
+    "qtyY": null,
+    "saveY": null
+  },
+  "after-05-phone-customers": {
+    "width": 390,
+    "height": 844,
+    "documentWidth": 390,
+    "productWidth": 390,
+    "qtyY": null,
+    "saveY": null
+  },
+  "after-06-phone-inventory": {
+    "width": 390,
+    "height": 844,
+    "documentWidth": 390,
+    "productWidth": null,
+    "qtyY": null,
+    "saveY": null
+  },
+  "after-07-phone-payments": {
+    "width": 390,
+    "height": 844,
+    "documentWidth": 390,
+    "productWidth": null,
+    "qtyY": null,
+    "saveY": null
+  },
+  "after-09-desktop-products": {
+    "width": 1440,
+    "height": 900,
+    "documentWidth": 1440,
+    "productWidth": 1235,
+    "qtyY": null,
+    "saveY": null
+  }
+}

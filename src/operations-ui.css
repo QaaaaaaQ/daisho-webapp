@@ -1,0 +1,154 @@
+.master-view { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.master-toolbar, .master-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.master-count { font-size: 14px; font-weight: 600; }
+.master-count span, .master-filter-row { color: var(--muted); font-size: 12px; font-weight: 400; }
+.master-filter-row label { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 28px; }
+.master-filter-row input { accent-color: var(--accent); }
+.master-toolbar-actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+.master-scroll { flex: 1; min-height: 0; overflow: auto; }
+.master-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.master-table th, .master-table td { border-bottom: 1px solid var(--border); padding: var(--space-1) var(--space-2); text-align: left; }
+.master-table th { position: sticky; z-index: 1; top: 0; background: var(--page); font-size: 12px; white-space: nowrap; }
+.master-table td { vertical-align: middle; }
+.master-table tbody tr:hover { background: var(--page); }
+.master-table td.metric { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.master-table td.metric.is-negative { color: var(--danger); font-weight: 600; }
+.master-table td.metric.is-profit { color: var(--success); }
+.master-table td.metric.is-low-margin { color: var(--warning); }
+.master-cell-filter, .master-sort {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--control-radius);
+  text-align: left;
+}
+.master-cell-filter:hover, .master-sort:hover { background: var(--subtle); }
+.master-cell-filter[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.master-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.master-row-actions .workspace-button { white-space: nowrap; }
+.product-code { color: var(--muted); font-size: 12px; }
+.product-name { min-width: 12rem; overflow-wrap: anywhere; font-weight: 600; }
+.product-mobile-sort, .product-stock-unit, .product-expand, .product-compact-status { display: none; }
+.customer-table td > span { display: none; }
+.customer-name { font-weight: 600; }
+
+.sales-editor { display: flex; flex-direction: column; overflow: hidden !important; }
+.sales-editor > div:first-child, .sales-editor-footer { flex-shrink: 0; }
+.sales-editor-content { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.sales-editor-footer {
+  border-top: 1px solid var(--border);
+  padding: var(--space-2) var(--space-4);
+  padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+  background: var(--surface);
+}
+.sales-editor-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
+.sales-form-error { margin-bottom: var(--space-2); }
+.sales-items-table .sales-line-toggle-cell { display: none; }
+.sales-shipment .sales-shipment-toggle { display: none; }
+.sales-items-summary { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
+
+.operations-view { height: 100%; overflow: auto; }
+.operations-jump { position: sticky; z-index: 2; top: 0; display: flex; gap: var(--space-2); overflow: auto; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); background: var(--surface); }
+.operations-jump a { text-decoration: none; white-space: nowrap; }
+.operations-content { max-width: 82rem; margin: 0 auto; padding: 0 var(--space-4) var(--space-4); }
+.operations-section { padding: var(--space-4) 0; border-bottom: 1px solid var(--border); scroll-margin-top: 56px; }
+.operations-section:focus { outline: 0; }
+.operations-section h2 { margin: 0 0 var(--space-1); font-size: 17px; }
+.operations-section h3 { margin: var(--space-4) 0 var(--space-2); font-size: 14px; }
+.operations-section p { margin: 0 0 var(--space-2); color: var(--muted); font-size: 13px; }
+.operations-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); margin-bottom: var(--space-2); }
+.operations-form > label { display: grid; gap: var(--space-1); min-width: 8rem; max-width: 100%; font-size: 12px; color: var(--muted); }
+.operations-form > label.grow { flex: 1 1 12rem; }
+.operations-form > p { flex-basis: 100%; }
+.operations-form input, .operations-form select { width: 100%; box-sizing: border-box; }
+.operations-form + .workspace-notice, .operations-section .workspace-notice { margin-bottom: var(--space-2); }
+.operations-summary { display: grid; gap: 0; margin-top: var(--space-2); }
+.operations-summary > div { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); border-top: 1px solid var(--border); padding: var(--space-2) 0; font-size: 13px; overflow-wrap: anywhere; }
+.operations-summary .metric { font-variant-numeric: tabular-nums; text-align: right; }
+.operations-empty { color: var(--muted); font-size: 13px; }
+
+@media (max-width: 760px) {
+  .master-toolbar, .master-filter-row { padding: var(--space-2); }
+  .master-toolbar .workspace-input, .product-mobile-sort .workspace-input { font-size: 16px; }
+  .master-toolbar .workspace-input, .master-toolbar .workspace-button,
+  .master-row-actions .workspace-button, .product-expand { min-height: 44px; }
+  .master-filter-row label { min-height: 32px; }
+  .master-count { flex: 1; }
+  .product-mobile-sort { display: flex; align-items: center; gap: var(--space-1); order: 1; }
+  .product-table, .product-table tbody, .customer-table, .customer-table tbody { display: block; }
+  .product-table thead, .customer-table thead { display: none; }
+  .product-table tr, .customer-table tr {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    gap: 0 var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .product-table td, .customer-table td { min-width: 0; border: 0; padding: 0; }
+  .product-table td.metric { text-align: left; }
+  .product-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 12px; margin-right: var(--space-1); }
+  .product-table td.product-name::before, .product-table td.product-code::before, .product-table td.product-category::before { content: none; }
+  .product-name { grid-column: 1 / -1; order: -3; }
+  .product-code, .product-category { order: -2; }
+  .product-stock { order: -1; }
+  .product-price { order: -1; }
+  .product-stock-unit, .product-compact-status { display: inline; }
+  .product-compact-status { margin-left: var(--space-2); }
+  .product-expand { display: inline-flex; }
+  .product-table .product-actions { grid-column: 1 / -1; padding-top: var(--space-1); }
+  .product-table .master-row-actions { margin-top: var(--space-1); }
+  .product-table tr:not(.is-expanded) :is(.product-origin,.product-unit,.product-purchasePrice,.product-margin,.product-taxRate,.master-row-actions) { display: none; }
+  .product-table tr:not(.is-expanded) { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; }
+  .product-table tr:not(.is-expanded) .product-actions {
+    grid-column: 3;
+    grid-row: 2 / span 2;
+    align-self: center;
+    padding-top: 0;
+    text-align: right;
+  }
+  .product-compact-status { display: block; margin-left: 0; }
+  .product-table .master-cell-filter { min-height: 32px; }
+  .product-table td.product-name .master-cell-filter { min-height: 40px; }
+  .customer-table .customer-name, .customer-table .customer-address, .customer-table .customer-actions { grid-column: 1 / -1; }
+  .customer-table .customer-name { order: -2; }
+  .customer-table td > span { display: inline; margin-right: var(--space-1); color: var(--muted); font-size: 12px; }
+  .customer-table .customer-address { overflow-wrap: anywhere; }
+  .customer-table .customer-actions { margin-top: var(--space-1); }
+  .operations-jump { padding-inline: var(--space-2); }
+  .operations-jump a { min-height: 40px; }
+  .operations-content { padding-inline: var(--space-3); }
+  .operations-form > label { min-width: 0; flex: 1 1 calc(50% - var(--space-2)); }
+  .operations-form > label.grow { flex-basis: 100%; }
+  .operations-form .workspace-input { min-height: 44px; font-size: 16px; }
+  .operations-form .workspace-button { min-height: 44px; }
+}
+
+@media (max-width: 600px) {
+  .sales-editor .document-form-grid > div { margin-bottom: var(--space-1) !important; }
+  .sales-editor-footer { padding-inline: var(--space-2); }
+  .sales-editor-actions { justify-content: space-between; gap: var(--space-1); }
+  .sales-editor-actions button { min-height: 44px; }
+  .sales-editor .sales-items-table tbody { gap: var(--space-2); }
+  .sales-editor .sales-items-table tbody tr { padding: var(--space-2); border-radius: var(--control-radius); background: var(--surface); }
+  .sales-editor .sales-items-table td:nth-child(2) { order: -5; }
+  .sales-editor .sales-items-table td:nth-child(6), .sales-editor .sales-items-table td:nth-child(7) { order: -4; }
+  .sales-editor .sales-items-table td:nth-child(8), .sales-editor .sales-items-table td:nth-child(9) { order: -3; }
+  .sales-editor .sales-items-table tr:not(.is-expanded) :is(td:nth-child(1),td:nth-child(3),td:nth-child(4),td:nth-child(5),td:nth-child(10),td:nth-child(11)) { display: none; }
+  .sales-editor .sales-items-table td:nth-child(12) { align-items: flex-start; }
+  .sales-editor .sales-items-table td:nth-child(12) button { min-width: 44px; }
+  .sales-editor .sales-items-table .sales-line-toggle-cell { display: flex; align-items: end; font-size: 12px; color: var(--muted); }
+  .sales-editor .sales-line-toggle-cell button { font-size: 12px; }
+  .sales-shipment { margin-bottom: var(--space-2); }
+  .sales-shipment .sales-shipment-toggle { display: flex; justify-content: space-between; width: 100%; margin-bottom: var(--space-1); }
+  .sales-shipment:not(.is-expanded) .sales-shipment-options { display: none; }
+}
