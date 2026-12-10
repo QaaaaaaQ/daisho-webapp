@@ -1,0 +1,318 @@
+{
+  "01-desktop-home": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1235,
+    "mainScrollWidth": 1235,
+    "headerHeight": 61,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "02-desktop-sales": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1235,
+    "mainScrollWidth": 1235,
+    "headerHeight": 61,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "03-desktop-history": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1235,
+    "mainScrollWidth": 1235,
+    "headerHeight": 61,
+    "firstDocumentRowY": 232,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 1235,
+        "container": 1235
+      }
+    ]
+  },
+  "04-desktop-tax-error": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1235,
+    "mainScrollWidth": 1235,
+    "headerHeight": 61,
+    "dialogRole": "DIALOG",
+    "firstDocumentRowY": 232,
+    "detailHeight": 839,
+    "tableWidths": [
+      {
+        "width": 774,
+        "container": 774
+      }
+    ]
+  },
+  "05-desktop-detail": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1235,
+    "mainScrollWidth": 1235,
+    "headerHeight": 61,
+    "dialogRole": "DIALOG",
+    "firstDocumentRowY": 232,
+    "detailHeight": 839,
+    "tableWidths": [
+      {
+        "width": 774,
+        "container": 774
+      }
+    ]
+  },
+  "06-desktop-products": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1235,
+    "mainScrollWidth": 1235,
+    "headerHeight": 61,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 1235,
+        "container": 1235
+      }
+    ]
+  },
+  "07-desktop-operations": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1235,
+    "mainScrollWidth": 1235,
+    "headerHeight": 61,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "08-desktop-customer-master": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1235,
+    "mainScrollWidth": 1235,
+    "headerHeight": 61,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 1235,
+        "container": 1235
+      }
+    ]
+  },
+  "09-desktop-settings": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1235,
+    "mainScrollWidth": 1235,
+    "headerHeight": 61,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "10-desktop-events-empty": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1235,
+    "mainScrollWidth": 1235,
+    "headerHeight": 61,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 1173,
+        "container": 1173
+      }
+    ]
+  },
+  "11-mobile-sales": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 69,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "12-mobile-document-editor": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 69,
+    "firstDocumentRowY": 0,
+    "detailHeight": 844,
+    "tableWidths": [
+      {
+        "width": 358,
+        "container": 358
+      }
+    ]
+  },
+  "13-mobile-navigation": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 69,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "14-mobile-history": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 69,
+    "firstDocumentRowY": 244,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 390,
+        "container": 390
+      }
+    ]
+  },
+  "17-mobile-detail": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 69,
+    "dialogRole": "DIALOG",
+    "firstDocumentRowY": 244,
+    "detailHeight": 844,
+    "tableWidths": [
+      {
+        "width": 390,
+        "container": 390
+      }
+    ]
+  },
+  "20-mobile-320-history": {
+    "viewport": [
+      320,
+      740
+    ],
+    "rootWidth": 320,
+    "mainWidth": 320,
+    "mainScrollWidth": 320,
+    "headerHeight": 69,
+    "firstDocumentRowY": 263,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 320,
+        "container": 320
+      }
+    ]
+  },
+  "15-mobile-products": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 69,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 664,
+        "container": 390
+      }
+    ]
+  },
+  "18-mobile-loading": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 69,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "19-desktop-load-error": {
+    "viewport": [
+      1024,
+      768
+    ],
+    "rootWidth": 1024,
+    "mainWidth": 819,
+    "mainScrollWidth": 819,
+    "headerHeight": 61,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "16-desktop-login": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "headerHeight": null,
+    "firstDocumentRowY": 0,
+    "detailHeight": null,
+    "tableWidths": []
+  }
+}

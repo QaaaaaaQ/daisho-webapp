@@ -1,4 +1,6 @@
 import './mobile.css';
+import './workspace.css';
+import { DetailPanel, WorkspaceIcon, WorkspaceNotice } from './components/WorkspaceUI.jsx';
 import { initialTab } from './lib/navigation.js';
 import HistoryErrorBoundary from "./components/HistoryErrorBoundary.jsx";
 import { historyDocumentView } from "./lib/history-display.js";
@@ -557,7 +559,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
   </div>;
 }
 
-function HistoryView({ history, setHistory, co, products, setProducts, customers, setCustomers, user, role, initialStatus="active", previewMode=false }) {
+function HistoryView({ history, setHistory, co, products, setProducts, customers, setCustomers, user, role, initialStatus="active", previewMode=false, loading=false, loadError="" }) {
   const [voidTarget,setVoidTarget]=useState(null);
   const [cashSourceBusy,setCashSourceBusy]=useState(false);
   const [batchBusy,setBatchBusy]=useState(false);
@@ -579,6 +581,31 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const [pcaFromMonth, setPcaFromMonth] = useState(tod().slice(0, 7));
   const [pcaToMonth, setPcaToMonth] = useState(tod().slice(0, 7));
   const [taxRates,setTaxRates]=useState([]);
+  const [notice,setNotice]=useState(null);
+  const [detailNotice,setDetailNotice]=useState(null);
+  const [filterOpen,setFilterOpen]=useState(false);
+  const [exportOpen,setExportOpen]=useState(false);
+  const [pdfBusy,setPdfBusy]=useState(false);
+  const announce = (text,tone='error')=>setNotice({text,tone});
+  const announceDetail = (text,tone='error')=>setDetailNotice({text,tone,docId:sel?.id});
+  const openDetail = doc=>{
+    setDetailNotice(null);
+    setSel(doc);
+    setTaxRates((doc.items||[]).map(item=>Number(item.taxRate)||0));
+  };
+  async function downloadDetailPdf() {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    setDetailNotice(null);
+    try {
+      await generateAndDownloadPDF(sel,co);
+      announceDetail('PDFを出力しました。','success');
+    } catch (error) {
+      announceDetail('PDFを出力できませんでした。'+error.message);
+    } finally {
+      setPdfBusy(false);
+    }
+  }
   useEffect(()=>{
     if(!sel)return;
     const latest=(history||[]).find(doc=>doc.id===sel.id);
@@ -624,10 +651,11 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
         if (doc.id===source.id) return {...doc,convertedTo:null,convertedAt:null,cashPaidRecordedAt:updated.updatedAt};
         return doc;
       }));
+      announceDetail('請求対象から外しました。','success');
       try { setHistory(await db.getDocuments()); }
-      catch { alert('請求書は保存済みです。最新情報を取得できませんでした。'); }
+      catch { announceDetail('請求書は保存済みです。最新情報を取得できませんでした。','warning'); }
     } catch (error) {
-      alert('請求対象から外せませんでした: '+error.message);
+      announceDetail('請求対象から外せませんでした: '+error.message);
     } finally {
       setCashSourceBusy(false);
     }
@@ -639,7 +667,6 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
     (!customerFilter||h.customer===customerFilter)&&
     (!q||h.customer?.includes(q)||h.docNo?.includes(q)||h.subject?.includes(q))
   );
-  const tc = (t) => t==="請求書"?"#1d4ed8":t==="領収書"?"#7c3aed":t==="見積書"?"#d97706":"#047857";
   const totalToday = (history||[]).filter(h=>h.savedAt?.slice(0,10)===tod()).length;
   const checkedList = filt.filter(h=>checked[h.id] && canBill(h));
   const bulkDocs = filt.filter(h=>!h.voidedAt&&(h.docType==="請求書"||h.docType==="領収書"));
@@ -656,25 +683,26 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const clearCheck = () => setChecked({});
 
   const downloadAllBillingDetails = async () => {
-    if(previewMode){alert('スタッフ画面の確認中は出力できません。');return;}
+    if(previewMode){announce('スタッフ画面の確認中は出力できません。');return;}
     if (bulkDocs.length===0 || bulkDownloading) return;
     const needsReview = bulkDocs.filter(d=>viewFor(d).issue);
     if (needsReview.length) {
-      alert("\u7a0e\u533a\u5206\u30fb\u91d1\u984d\u8981\u78ba\u8a8d: " + needsReview.map(d=>d.docNo).join(", ") + "\n\u539f\u7968\u306e\u78ba\u8a8d\u5f8c\u306bCSV\u51fa\u529b\u3057\u3066\u304f\u3060\u3055\u3044\u3002");
+      announce('税区分・金額要確認: '+needsReview.map(d=>d.docNo).join(', ')+'。原票の確認後にCSVを出力してください。','warning');
       return;
     }
     setBulkDownloading(true);
     try {
       downloadDocumentsCSV(bulkDocs);
+      announce("明細CSVを出力しました。","success");
     } catch(e) {
-      alert("明細CSV生成エラー: " + e.message);
+      announce("明細CSVを出力できませんでした。 " + e.message);
     } finally {
       setBulkDownloading(false);
     }
   };
 
   const downloadPcaSales = () => {
-    if(previewMode){alert('スタッフ画面の確認中は出力できません。');return;}
+    if(previewMode){announce('スタッフ画面の確認中は出力できません。');return;}
     if (pcaDownloading) return;
     setPcaDownloading(true);
     try {
@@ -688,16 +716,16 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       link.click();
       document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      alert(`PCA売上仕訳CSVを出力しました（${csv.trimEnd().split("\r\n").length}明細）。`);
+      announce(`PCA売上仕訳CSVを出力しました（${csv.trimEnd().split("\r\n").length}明細）。`,"success");
     } catch(e) {
-      alert("PCA売上仕訳CSVを作成できません: " + (e?.message || String(e)));
+      announce("PCA売上仕訳CSVを作成できません: " + (e?.message || String(e)));
     } finally {
       setPcaDownloading(false);
     }
   };
 
   const downloadPcaReceipts = () => {
-    if(previewMode){alert('スタッフ画面の確認中は出力できません。');return;}
+    if(previewMode){announce('スタッフ画面の確認中は出力できません。');return;}
     if (pcaReceiptDownloading) return;
     setPcaReceiptDownloading(true);
     try {
@@ -707,7 +735,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
         ...amountMismatchDocuments.map(d=>`金額不一致のため未出力: ${d.docNo}（領収金額 ¥${fm(d.receiptAmount)} / 明細合計 ¥${fm(d.detailTotal)}）。原票を確認してください。`),
       ];
       if (!csv) {
-        alert(skippedNotices.length
+        announce(skippedNotices.length
           ? `出力できる領収書がありません。\n${skippedNotices.join("\n")}`
           : "指定期間に出力できる領収書がありません。");
         return;
@@ -723,9 +751,9 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       const count = csv.trimEnd().split("\r\n").length;
       const skippedNotice = skippedNotices.length ? `\n${skippedNotices.join("\n")}` : "";
-      alert(`PCA領収書仕訳CSVを出力しました（${count}明細）。${skippedNotice}`);
+      announce(`PCA領収書仕訳CSVを出力しました（${count}明細）。${skippedNotice}`,skippedNotices.length?"warning":"success");
     } catch(e) {
-      alert("PCA領収書仕訳CSVを作成できません: " + (e?.message || String(e)));
+      announce("PCA領収書仕訳CSVを作成できません: " + (e?.message || String(e)));
     } finally {
       setPcaReceiptDownloading(false);
     }
@@ -800,77 +828,144 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
     } catch(e) { alert(e.message); }
   };
 
-  return <div style={{ height:"100%", display:"flex", flexDirection:"column" }}>
-    <div style={{ padding:"10px 18px", borderBottom:"1px solid #f0f0f0", display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
-      <input style={{ ...INP, flex:1, minWidth:120 }} placeholder="取引先・書類番号で検索..." value={q} onChange={e=>{setQ(e.target.value);clearCheck();}}/>
-      <select aria-label="取引先で絞り込み" style={{...SEL,width:170}} value={customerFilter} onChange={e=>{setCustomerFilter(e.target.value);clearCheck();}}>
-        <option value="">全ての取引先</option>{customerOptions.map(name=><option key={name} value={name}>{name}</option>)}
-      </select>
-      <select style={{ ...SEL, width:90 }} value={typeFilter} onChange={e=>{setTypeFilter(e.target.value);clearCheck();}}>
-        <option>全て</option><option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option>
-      </select>
-      <select aria-label="\u72b6\u614b" style={{...SEL,width:145}} value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);clearCheck();}}>
-        <option value="active">{'\u6709\u52b9\u306a\u66f8\u985e'}</option><option value="billable">{'\u672a\u8acb\u6c42\u306e\u7d0d\u54c1\u66f8'}</option><option value="review">{'\u5728\u5eab\u8981\u78ba\u8a8d'}</option><option value="all">{'\u53d6\u6d88\u30fb\u5909\u63db\u6e08\u307f\u3092\u542b\u3080'}</option>
-      </select>
-      <Btn small variant={batchMode?"primary":"ghost"} onClick={()=>{ setBatchMode(b=>!b); clearCheck(); }}>
-        {batchMode?"✅ 選択中":"☑ 複数選択"}
-      </Btn>
-      {batchMode&&<Btn small onClick={toggleVisible} disabled={!selectable.length}>{allVisibleSelected?"表示中の選択解除":"表示中を一括選択"}（{selectable.length}件）</Btn>}
-      {batchMode&&checkedList.length>0&&<Btn small variant="blue" onClick={()=>setBatchModal(true)}>
-        {"📄 請求書まとめ発行（" + checkedList.length + "件）"}
-      </Btn>}
-      {batchMode&&checkedList.length>0&&<Btn small variant="red" onClick={clearCheck}>クリア</Btn>}
-      <Btn small variant="green" onClick={downloadAllBillingDetails} disabled={bulkDocs.length===0||bulkDownloading}>
-        {bulkDownloading?"⏳ CSV作成中...":"📥 請求書・領収書の明細CSV（"+bulkDocs.length+"件）"}
-      </Btn>
-      <span style={{ fontSize:11, color:"#9ca3af", whiteSpace:"nowrap" }}>{filt.length + "件 / 本日" + totalToday + "件"}</span>
-    </div>
-    <div style={{ padding:"8px 18px", borderBottom:"1px solid #dbeafe", background:"#f8fbff", display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
-      <span style={{ fontSize:12, fontWeight:600, color:N }}>PCA仕訳データ出力</span>
-      <span style={{ fontSize:11, color:"#64748b" }}>請求書は明細日付・領収書は書類日付で期間指定</span>
-      <input aria-label="PCA売上出力の開始月" type="month" value={pcaFromMonth} onChange={e=>setPcaFromMonth(e.target.value)} style={{ ...INP, width:132, padding:"5px 6px", fontSize:11 }}/>
-      <span>〜</span>
-      <input aria-label="PCA売上出力の終了月" type="month" value={pcaToMonth} onChange={e=>setPcaToMonth(e.target.value)} style={{ ...INP, width:132, padding:"5px 6px", fontSize:11 }}/>
-      <Btn small variant="blue" onClick={downloadPcaSales} disabled={pcaDownloading||!pcaFromMonth||!pcaToMonth} title="請求書の売上明細をPCA仕訳CSVへ変換">
-        {pcaDownloading?"⏳ PCA CSV作成中...":"📤 PCA仕訳CSVを出力（45列）"}
-      </Btn>
-      <Btn small variant="blue" onClick={downloadPcaReceipts} disabled={pcaReceiptDownloading||!pcaFromMonth||!pcaToMonth} title="領収書の明細をPCA仕訳CSVへ変換">
-        {pcaReceiptDownloading?"⏳ PCA CSV作成中...":"📤 領収書PCA仕訳CSV（45列）"}
-      </Btn>
-      <span style={{ flexBasis:"100%", fontSize:11, color:"#64748b" }}>売上補助科目コードは商品マスターの分類から決定します。PCA出力できない領収書は履歴の各明細に理由を表示します。</span>
-    </div>
-    {batchMode&&checkedList.length>0&&<div style={{ padding:"8px 18px", background:"#eff6ff", borderBottom:"1px solid #bfdbfe", fontSize:12 }}>
-      {checkedCustomers.length===1
-        ? <span style={{ color:"#1d4ed8" }}>{"✅ " + checkedCustomers[0] + " の納品書 " + checkedList.length + "件を選択中"}</span>
-        : <span style={{ color:"#dc2626" }}>{"⚠️ 複数の取引先が混在しています（" + checkedCustomers.join("・") + "）"}</span>
-      }
-    </div>}
-    {filt.some(d=>viewFor(d).issue)&&<div role="status" style={{padding:"8px 18px",background:"#fffbeb",color:"#92400e",fontSize:12}}>
-      {"\u7a0e\u533a\u5206\u30fb\u91d1\u984d\u8981\u78ba\u8a8d: " + filt.filter(d=>viewFor(d).issue).length + "\u4ef6\u3002\u5143\u30c7\u30fc\u30bf\u306f\u5909\u66f4\u305b\u305a\u8868\u793a\u3057\u3066\u3044\u307e\u3059\u3002"}
-    </div>}
-    <div style={{ flex:1, overflowY:"auto" }}>
-      {filt.length===0&&<div style={{ textAlign:"center", padding:48, color:"#9ca3af" }}>書類がありません</div>}
-      {filt.map(h=>{
-        const view = viewFor(h);
-        const isChecked = !!checked[h.id];
-        const pcaReceiptIssue = pcaReceiptIssues.get(h.id || h.docNo);
-        return <div key={h.id} onClick={()=>{if(!batchMode){setSel(h);setTaxRates((h.items||[]).map(i=>Number(i.taxRate)||0));}}}
-          style={{ display:"flex", alignItems:"center", gap:10, padding:"10px 18px", borderBottom:"1px solid #f9f9f9", cursor:batchMode?"default":"pointer", background:isChecked?"#eff6ff":sel?.id===h.id?"#f9fafb":"transparent" }}>
-          {batchMode&&<input type="checkbox" checked={isChecked} disabled={!canBill(h)} onChange={e=>toggleCheck(h.id,e)} style={{ width:16, height:16, cursor:h.docType==="納品書"?"pointer":"not-allowed", flexShrink:0 }}/>}
-          <span style={{ background:tc(h.docType), color:"#fff", fontSize:11, padding:"2px 6px", borderRadius:3, whiteSpace:"nowrap" }}>{h.docType}</span>
-          <div style={{ flex:1, minWidth:0 }}>
-            <div style={{ fontWeight:500, fontSize:13 }}>{h.customer} <span style={{fontSize:10,color:h.voidedAt?"#b91c1c":"#64748b",fontWeight:400}}>{documentStatus(h)}</span></div>
-            <div style={{ fontSize:11, color:"#9ca3af" }}>{h.docNo + " • " + h.date + (h.subject?" • "+displayInvoiceSubject(h):"")}</div>
-            {h.docType==="領収書"&&pcaReceiptIssue&&<div role="status" style={{ fontSize:11, color:"#b45309", marginTop:3 }}>⚠️ PCA未出力：{pcaReceiptIssue}</div>}
+  const detailActions = sel && <div className="history-detail-actions">
+    {(isBillable(sel)||(!sel.voidedAt&&!sel.convertedTo&&sel.docType==="見積書"))&&<button type="button" className="workspace-button" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"請求書")}>請求書に変換</button>}
+    {!sel.voidedAt&&sel.docType==="見積書"&&<button type="button" className="workspace-button" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"納品書")}>納品書に変換</button>}
+    <button type="button" className="workspace-button" disabled={Boolean(selectedView.issue)} onClick={()=>copyDoc(sel)}>コピー作成（当日）</button>
+    <button type="button" className="workspace-button is-danger" disabled={Boolean(sel.voidedAt||sel.convertedTo)} onClick={()=>{setVoidTarget(sel);setSel(null);}}>取消</button>
+    <button type="button" className="workspace-button" disabled={Boolean(sel.voidedAt||sel.convertedTo||selectedView.issue)} onClick={()=>{setEditTarget(sel);setSel(null);}}>編集</button>
+    <button type="button" className="workspace-button is-primary" disabled={pdfBusy||Boolean(sel.voidedAt||selectedView.issue)} onClick={downloadDetailPdf}>{pdfBusy?"PDF作成中…":"PDFを出力"}</button>
+  </div>;
+
+  const filterCount = Number(Boolean(customerFilter)) + Number(typeFilter!=="全て") + Number(statusFilter!=="active");
+  const reviewCount = filt.filter(doc=>viewFor(doc).issue).length;
+  const resetFilters = ()=>{
+    setQ("");setCustomerFilter("");setTypeFilter("全て");setStatusFilter("active");clearCheck();
+  };
+
+  return <div className="history-workspace">
+    <section className="history-list" aria-label="書類一覧" aria-busy={loading}>
+      <div className="history-toolbar">
+        <input className="workspace-input history-search" type="search" aria-label="書類を検索"
+          placeholder="取引先・書類番号・件名で検索" value={q}
+          onChange={e=>{setQ(e.target.value);clearCheck();}}/>
+        <button type="button" className="workspace-button history-filter-toggle" aria-expanded={filterOpen}
+          aria-controls="history-filter-fields" onClick={()=>setFilterOpen(open=>!open)}>
+          <WorkspaceIcon name="filter"/>絞り込み{filterCount>0&&<span className="workspace-count">{filterCount}</span>}
+        </button>
+        <div id="history-filter-fields" className={`history-filters${filterOpen?' is-open':''}`}>
+          <select aria-label="取引先で絞り込み" className="workspace-input" value={customerFilter}
+            onChange={e=>{setCustomerFilter(e.target.value);clearCheck();}}>
+            <option value="">全ての取引先</option>{customerOptions.map(name=><option key={name} value={name}>{name}</option>)}
+          </select>
+          <select aria-label="書類種別" className="workspace-input" value={typeFilter}
+            onChange={e=>{setTypeFilter(e.target.value);clearCheck();}}>
+            <option>全て</option><option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option>
+          </select>
+          <select aria-label="状態" className="workspace-input" value={statusFilter}
+            onChange={e=>{setStatusFilter(e.target.value);clearCheck();}}>
+            <option value="active">有効な書類</option><option value="billable">未請求の納品書</option>
+            <option value="review">在庫要確認</option><option value="all">取消・変換済みを含む</option>
+          </select>
+        </div>
+      </div>
+      <div className="history-actions">
+        <span className="history-result-count">{filt.length}件表示 <span>／ 本日{totalToday}件</span></span>
+        <button type="button" className="workspace-button" aria-pressed={batchMode}
+          onClick={()=>{setBatchMode(mode=>!mode);clearCheck();}}>
+          <WorkspaceIcon name="check"/>{batchMode?"選択を終了":"複数選択"}
+        </button>
+        <button type="button" className="workspace-button" aria-expanded={exportOpen} aria-controls="history-export"
+          onClick={()=>setExportOpen(open=>!open)}>
+          <WorkspaceIcon name="download"/>出力
+        </button>
+      </div>
+      {exportOpen&&<section id="history-export" className="history-export" aria-label="書類データの出力">
+        <div className="history-export-section">
+          <strong>明細CSV</strong>
+          <button type="button" className="workspace-button" onClick={downloadAllBillingDetails}
+            disabled={!bulkDocs.length||bulkDownloading}>
+            {bulkDownloading?"CSV作成中…":`請求書・領収書（${bulkDocs.length}件）`}
+          </button>
+        </div>
+        <div className="history-export-section">
+          <strong>PCA仕訳データ出力</strong>
+          <div className="history-export-period">
+            <input aria-label="PCA売上出力の開始月" className="workspace-input" type="month" value={pcaFromMonth} onChange={e=>setPcaFromMonth(e.target.value)}/>
+            <span>〜</span>
+            <input aria-label="PCA売上出力の終了月" className="workspace-input" type="month" value={pcaToMonth} onChange={e=>setPcaToMonth(e.target.value)}/>
           </div>
-          <div style={{ textAlign:"right", flexShrink:0 }}>
-            <div style={{ fontWeight:500, fontSize:13 }}>{amountLabel(view)}</div>
-            {view.issue&&<div style={{fontSize:10,color:"#b45309"}}>{view.label}{view.total!=null ? " / \u4fdd\u5b58\u984d\uff08\u53c2\u8003\uff09" : ""}</div>}
-            <div style={{ fontSize:11, color:"#9ca3af" }}>{h.savedBy}</div>
+          <div className="history-control-group">
+            <button type="button" className="workspace-button" onClick={downloadPcaSales} disabled={pcaDownloading||!pcaFromMonth||!pcaToMonth}>
+              {pcaDownloading?"CSV作成中…":"請求書PCA（45列）"}
+            </button>
+            <button type="button" className="workspace-button" onClick={downloadPcaReceipts} disabled={pcaReceiptDownloading||!pcaFromMonth||!pcaToMonth}>
+              {pcaReceiptDownloading?"CSV作成中…":"領収書PCA（45列）"}
+            </button>
           </div>
-        </div>;
-      })}
-    </div>
+          <p>請求書は明細日付、領収書は書類日付で期間を指定します。売上補助科目コードは商品分類から決まります。</p>
+        </div>
+      </section>}
+      {batchMode&&<div className="history-selection">
+        <strong>{checkedList.length}件選択中</strong>
+        <button type="button" className="workspace-button" onClick={toggleVisible} disabled={!selectable.length}>
+          {allVisibleSelected?"表示中の選択解除":"表示中を一括選択"}（{selectable.length}件）
+        </button>
+        {checkedList.length>0&&<>
+          <button type="button" className="workspace-button is-primary" onClick={()=>setBatchModal(true)}>請求書まとめ発行</button>
+          <button type="button" className="workspace-button" onClick={clearCheck}>クリア</button>
+          <span className={checkedCustomers.length>1?'history-warning':''}>{checkedCustomers.length===1
+            ? checkedCustomers[0] : `取引先が混在しています（${checkedCustomers.join("・")}）`}</span>
+        </>}
+      </div>}
+      {notice&&<WorkspaceNotice tone={notice.tone}><span>{notice.text}</span>
+        <button type="button" className="workspace-icon-button" aria-label="通知を閉じる" onClick={()=>setNotice(null)}><WorkspaceIcon name="close"/></button>
+      </WorkspaceNotice>}
+      {reviewCount>0&&<WorkspaceNotice tone="warning">税区分・金額要確認 {reviewCount}件。対象の書類詳細で確認できます。</WorkspaceNotice>}
+      <div className="history-scroll">
+        {loading&&!history.length
+          ? <div className="history-empty" role="status"><strong>書類を読み込み中…</strong><div className="history-skeleton" aria-hidden="true"/></div>
+          : !filt.length
+          ? <div className="history-empty">
+              <strong>{loadError?"発行履歴を取得できませんでした":history.length?"条件に一致する書類がありません":"書類はまだありません"}</strong>
+              {loadError?<button type="button" className="workspace-button" onClick={()=>window.location.reload()}>再読み込み</button>
+                : history.length>0&&(q || filterCount>0)&&<button type="button" className="workspace-button" onClick={resetFilters}>検索・絞り込みを解除</button>}
+            </div>
+          : <table className="history-table" aria-label="発行履歴">
+            <thead><tr>{batchMode&&<th scope="col" className="history-select-cell">選択</th>}
+              <th scope="col">取引先・書類</th><th scope="col" className="history-date-cell">日付</th>
+              <th scope="col" className="history-status-cell">状態</th><th scope="col" className="history-amount">金額</th>
+            </tr></thead>
+            <tbody>{filt.map(doc=>{
+              const view = viewFor(doc);
+              const pcaIssue = doc.docType==="領収書" && pcaReceiptIssues.get(doc.id || doc.docNo);
+              return <tr key={doc.id} className={checked[doc.id]||sel?.id===doc.id?'is-selected':undefined}
+                onClick={batchMode?undefined:()=>openDetail(doc)}>
+                {batchMode&&<td className="history-select-cell"><input type="checkbox" checked={Boolean(checked[doc.id])}
+                  aria-label={`${doc.docNo} を選択`} disabled={!canBill(doc)} onChange={event=>toggleCheck(doc.id,event)}/></td>}
+                <td className="history-identity">
+                  <div className="history-title"><span className="history-kind">{doc.docType}</span>
+                    {batchMode?<span>{doc.customer}</span>:<button type="button" className="history-open"
+                      aria-label={`${doc.docNo} ${doc.customer} の詳細`} onClick={event=>{event.stopPropagation();openDetail(doc);}}>
+                      {doc.customer}
+                    </button>}
+                  </div>
+                  <div className="history-meta"><span>{doc.docNo}</span><span className="history-date-mobile">{doc.date}</span>
+                    {doc.subject&&<span>{displayInvoiceSubject(doc)}</span>}</div>
+                  <div className="history-status-mobile">{documentStatus(doc)}</div>
+                  {pcaIssue&&<div className="history-warning">PCA未出力：{pcaIssue}</div>}
+                </td>
+                <td className="history-date-cell">{doc.date}</td>
+                <td className="history-status-cell">{documentStatus(doc)}</td>
+                <td className="history-amount"><strong>{amountLabel(view)}</strong>
+                  {view.issue&&<span className="history-warning">{view.total!=null?"保存額（参考）":view.label}</span>}
+                  {doc.savedBy&&<span>{doc.savedBy}</span>}
+                </td>
+              </tr>;
+            })}</tbody>
+          </table>}
+      </div>
+    </section>
     {batchModal&&<Modal title={"📄 請求書まとめ発行 — " + checkedCustomers[0]} onClose={()=>setBatchModal(false)}>
       <div style={{ fontSize:13, marginBottom:12, color:"#6b7280" }}>{"選択した納品書 " + checkedList.length + "件の品目をまとめて1枚の請求書に変換します。"}</div>
       <div style={{ marginBottom:12 }}>
@@ -892,10 +987,12 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
         <Btn variant="primary" disabled={batchBusy} onClick={batchToInvoice} style={{ flex:1 }}>📄 請求書発行＋PDF生成</Btn>
       </div>
     </Modal>}
-    {sel&&<Modal title={sel.docType + " - " + sel.customer} onClose={()=>setSel(null)}>
-      {isBillable(sel)&&<PcaReadiness doc={{...sel,docType:'請求書',date:tod()}} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={()=>{}}/>}
+    {sel&&<DetailPanel title={sel.customer} onClose={()=>setSel(null)} footer={detailActions}>
+      {detailNotice?.docId===sel.id&&<WorkspaceNotice tone={detailNotice.tone}>{detailNotice.text}</WorkspaceNotice>}
+      <div className="history-detail-overview"><span className="history-kind">{sel.docType}</span><strong>{amountLabel(selectedView)}</strong>
+        {selectedView.issue&&selectedView.total!=null&&<span className="history-warning">保存額（参考）</span>}</div>
       {[["書類番号",sel.docNo],["日付",sel.date],["入金期日",sel.dueDate],["件名",displayInvoiceSubject(sel)],["作成者",sel.savedBy]].map(([l,v])=>v?<div key={l} style={{ display:"flex", gap:8, padding:"5px 0", borderBottom:"1px solid #f3f4f6", fontSize:13 }}><span style={{ color:"#6b7280", minWidth:80 }}>{l}</span><span>{v}</span></div>:null)}
-      <p style={{fontSize:12,color:'#64748b'}}>{documentStatus(sel)}{sel.voidReason ? ' / '+sel.voidReason : ''}</p>
+      <p className="history-detail-status">{documentStatus(sel)}{sel.voidReason ? ' / '+sel.voidReason : ''}</p>
       {sel.sourceIds?.length>0&&<p style={{fontSize:12}}>{'\u5143\u306e\u7d0d\u54c1\u66f8: '}{sel.sourceIds.map(id=>history.find(d=>d.id===id)?.docNo||id).join(', ')}</p>}
       {cashSources.length>0&&<details style={{fontSize:13,marginBottom:10}}>
         <summary style={{cursor:'pointer'}}>現金受領済みの納品書を請求対象から外す</summary>
@@ -909,7 +1006,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       </div>)}
       {quantitySummary(selectedView.items)&&<div role="status" style={{fontSize:12,color:'#374151',marginTop:6}}>明細合計：{quantitySummary(selectedView.items)}</div>}
       {!selectedView.issue&&receiptAmountMismatch(sel)&&<div style={{ fontSize:11, color:"#b45309", background:"#fffbeb", border:"1px solid #fcd34d", borderRadius:6, padding:"6px 8px", marginTop:8 }}>⚠️ 明細合計と領収金額が不一致です。領収金額 ¥{fm(sel.amount)} を正とし、明細は参考扱いです。</div>}
-      {selectedView.issue&&<div role="alert" style={{fontSize:12,color:"#92400e",background:"#fffbeb",padding:10,marginTop:8}}>
+      {selectedView.issue&&<div role="alert" className="history-detail-warning">
         <strong>{selectedView.label}</strong><p>{selectedView.issue}</p>
         <p>{"\u5143\u30c7\u30fc\u30bf\u306f\u81ea\u52d5\u4fee\u6b63\u3057\u307e\u305b\u3093\u3002\u7a0e\u7387\u306e\u4fee\u6b63\u306f\u7ba1\u7406\u8005\u304c\u539f\u7968\u78ba\u8a8d\u5f8c\u306b\u66f8\u985e\u5358\u4f4d\u3067\u78ba\u5b9a\u3067\u304d\u307e\u3059\u3002"}</p>
         <p>{"\u4fdd\u5b58\u6e08\u307f\u660e\u7d30\u306e\u7a0e\u7387: " + selectedView.items.map(i=>String(i.taxRate??"\u672a\u8a2d\u5b9a")).join(", ")}</p>
@@ -924,15 +1021,8 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
         <div style={{color:"#6b7280"}}>{selectedView.tax==null ? "\u6d88\u8cbb\u7a0e: \u672a\u78ba\u5b9a" : "\u6d88\u8cbb\u7a0e: " + fm(selectedView.tax) + "\u5186"}</div>
         <div style={{fontWeight:600,fontSize:15}}>{(selectedView.issue&&selectedView.total!=null ? "\u4fdd\u5b58\u984d\uff08\u53c2\u8003\uff09: " : "\u5408\u8a08: ") + amountLabel(selectedView)}</div>
       </div>
-      <div style={{ display:"flex", gap:8, marginTop:14, flexWrap:"wrap" }}>
-        {(isBillable(sel)||(!sel.voidedAt&&!sel.convertedTo&&sel.docType==="見積書"))&&<Btn variant="blue" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"請求書")}>📄 請求書に変換</Btn>}
-        {!sel.voidedAt&&sel.docType==="見積書"&&<Btn variant="ghost" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"納品書")}>📋 納品書に変換</Btn>}
-        <Btn variant="green" disabled={Boolean(selectedView.issue)} onClick={()=>copyDoc(sel)}>📋 コピー作成（当日）</Btn>
-         <Btn variant="red" disabled={Boolean(sel.voidedAt||sel.convertedTo)} onClick={()=>{setVoidTarget(sel);setSel(null);}}>{'\u53d6\u6d88'}</Btn>
-        <Btn disabled={Boolean(sel.voidedAt||sel.convertedTo||selectedView.issue)} onClick={()=>{ setEditTarget(sel); setSel(null); }}>✏️ 編集</Btn>
-        <Btn variant="primary" disabled={Boolean(sel.voidedAt||selectedView.issue)} onClick={()=>generateAndDownloadPDF(sel,co)} style={{ flex:1 }}>📄 PDF</Btn>
-      </div>
-    </Modal>}
+      {isBillable(sel)&&<PcaReadiness doc={{...sel,docType:'請求書',date:tod()}} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={()=>{}}/>}
+    </DetailPanel>}
     {voidTarget&&<VoidDocumentModal doc={voidTarget} onClose={()=>setVoidTarget(null)} onSubmit={async(reason,reverse)=>{await db.voidDocument(voidTarget.id,reason,reverse);setHistory(await db.getDocuments());setProducts(await db.getProducts());}}/>}
     {editTarget&&<DocEditModal doc={editTarget} co={co} products={products||[]} customers={customers} setProducts={setProducts} setCustomers={setCustomers} onClose={()=>setEditTarget(null)} onSave={async(nd)=>{
       const receiptItems = validItems(nd.items);
@@ -1344,6 +1434,7 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [appLoading, setAppLoading] = useState(true);
   const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
   const [companyState, setCompanyState] = useState(null);
   const [products, setProducts] = useState([]);
   const [customers, setCustomers] = useState([]);
@@ -1361,7 +1452,7 @@ export default function App() {
   useEffect(()=>{
     supabase.auth.getSession().then(({ data:{ session }, error })=>{ if (error) console.error(error); setSession(session); setAppLoading(false); }).catch((error)=>{ console.error(error); setAppLoading(false); });
     const { data:{ subscription } } = supabase.auth.onAuthStateChange((_e,s)=>{
-      if(!s) setCompanyState(null);
+      if(!s) { setCompanyState(null); setHistoryLoading(true); }
       setSession(s);
     });
     return ()=>subscription.unsubscribe();
@@ -1381,6 +1472,7 @@ export default function App() {
   useEffect(()=>{
     if (!session) return;
     let active=true;
+    setHistoryLoading(true);
     (async()=>{
       try {
         const [docs, prods, custs, userRole] = await Promise.all([db.getDocuments(), db.getProducts(), db.getCustomers(), db.getUserRole()]);
@@ -1389,7 +1481,9 @@ export default function App() {
         setProducts(prods||[]);
         setCustomers(custs||[]);
         setRole(userRole||"employee");
+        setLoadError("");
       } catch(e) { if(active)setLoadError(e.message); }
+      finally { if(active)setHistoryLoading(false); }
     })();
     return ()=>{active=false;};
   }, [session,previewUser]);
@@ -1445,69 +1539,68 @@ export default function App() {
   const endPreview=()=>{setEmployeePreview(null);setPreviewUser(null);setRouteFilter('');setMasterTab('customers');};
   const showPreviewPicker=async()=>{try{setPreviewError('');setPreviewUsers((await db.listUsers()).filter(u=>u.role==='employee'));}catch(e){setPreviewError(e.message);}};
   const todayCount = (visibleHistory||[]).filter(h=>h.savedAt?.slice(0,10)===tod()).length;
-  const TABS = [["home","\u2302","\u4eca\u65e5\u306e\u696d\u52d9"],["chat","\u270e","\u8ca9\u58f2"],["history","\u2261","\u8acb\u6c42\u30fb\u767a\u884c\u5c65\u6b74"],["products","\u25a6","\u5728\u5eab\u30fb\u5546\u54c1"],["operations","\u21c4","\u5728\u5eab\u30fb\u5165\u91d1\u9023\u643a"],["masters","\u2699","\u30de\u30b9\u30bf\u30fc\u30fb\u8a2d\u5b9a"]];
+  const tabs = [
+    ["home","今日の業務"],["chat","販売"],["history","請求・発行履歴"],
+    ["products","在庫・商品"],["operations","在庫・入金連携"],["masters","マスター・設定"],
+  ];
+  const titles = {chat:"書類作成（AI・直接入力）",history:"請求・発行履歴",products:"商品マスター",
+    customers:"顧客マスター",settings:"設定",operations:"在庫・入金・権限"};
+  const activeTitle = titles[tab] || tabs.find(([id])=>id===tab)?.[1];
 
-  return <div className="app-shell" style={{ display:"flex", height:"100vh", fontFamily:'"Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans CJK JP",sans-serif', background:"#f9fafb" }}>
-    <aside id="app-navigation" className={"app-sidebar"+(sideOpen?" is-open":"")} style={{ width:sideOpen?190:50, background:N, display:"flex", flexDirection:"column", flexShrink:0, transition:"width .18s", overflow:"hidden" }}>
-      <div style={{ padding:"12px 10px", borderBottom:"0.5px solid rgba(255,255,255,0.1)", minWidth:190 }}>
-        {sideOpen&&<div>
-          {co.logoImg
-            ? <img src={co.logoImg} style={{ height:34, maxWidth:140, objectFit:"contain", display:"block", marginBottom:4 }} alt="logo"/>
-            : <div style={{ border:"2px solid #2a6a2a", borderRadius:4, display:"inline-block", padding:"2px 8px", marginBottom:4 }}><span style={{ fontSize:12, fontWeight:"bold", color:"#4ade80", letterSpacing:2 }}>DAISHO</span></div>
-          }
-          <div style={{ color:"rgba(255,255,255,0.35)", fontSize:10 }}>業務書類 AIシステム</div>
-        </div>}
+  return <div className="app-shell workspace-shell">
+    <a className="workspace-skip" href="#workspace-main">本文へ移動</a>
+    <aside id="app-navigation" className={`app-sidebar workspace-sidebar${sideOpen?" is-open":""}`}>
+      <div className="workspace-brand">
+        {sideOpen&&co.logoImg
+          ? <img src={co.logoImg} alt="会社ロゴ"/>
+          : <span className="workspace-brand-mark" aria-hidden="true">大</span>}
+        {sideOpen&&<div><strong>DAISHO</strong><span>業務書類システム</span></div>}
       </div>
-      {sideOpen&&<div style={{ padding:"7px 10px", borderBottom:"0.5px solid rgba(255,255,255,0.1)", display:"flex", alignItems:"center", gap:8 }}>
+      {sideOpen&&<div className="workspace-profile">
         {avatar}
-        <div style={{ overflow:"hidden" }}>
-          <div style={{ color:"rgba(255,255,255,0.8)", fontSize:12, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{name}</div>
-          <div style={{ color:"rgba(255,255,255,0.35)", fontSize:10 }}>{user.email}</div>
-        </div>
+        <div><strong>{name}</strong><span>{user.email}</span></div>
       </div>}
-      <nav style={{ flex:1, padding:"5px 0", overflowY:"auto" }}>
-        {TABS.map(([id,icon,label])=><button key={id} onClick={()=>{setRouteFilter("");setTab(id);if(window.innerWidth<=600)setSideOpen(false);}} style={{ display:"flex", alignItems:"center", gap:10, width:"100%", padding:"10px 11px", border:"none", cursor:"pointer", fontSize:12, background:tab===id?"rgba(255,255,255,0.12)":"transparent", color:tab===id?"#fff":"rgba(255,255,255,0.5)", borderLeft:tab===id?"3px solid #60a5fa":"3px solid transparent", textAlign:"left", fontFamily:"inherit", position:"relative" }}>
-          <span style={{ fontSize:15, flexShrink:0 }}>{icon}</span>
-          {sideOpen&&<span style={{ whiteSpace:"nowrap" }}>{label}</span>}
-          {id==="history"&&todayCount>0&&<span style={{ position:"absolute", top:8, right:8, background:"#dc2626", color:"#fff", borderRadius:10, fontSize:10, padding:"1px 5px" }}>{todayCount}</span>}
+      <nav className="workspace-nav" aria-label="業務メニュー">
+        {tabs.map(([id,label])=><button key={id} type="button" title={sideOpen?undefined:label}
+          aria-label={label} aria-current={tab===id?"page":undefined}
+          onClick={()=>{setRouteFilter("");setTab(id);if(window.innerWidth<=600)setSideOpen(false);}}>
+          <WorkspaceIcon name={id}/>
+          {sideOpen&&<span>{label}</span>}
+          {sideOpen&&id==="history"&&todayCount>0&&<span className="workspace-count">{todayCount}</span>}
         </button>)}
       </nav>
-      <div style={{ padding:8, borderTop:"0.5px solid rgba(255,255,255,0.1)" }}>
-        <button onClick={()=>supabase.auth.signOut()} style={{ width:"100%", padding:"7px", border:"0.5px solid rgba(255,255,255,0.15)", borderRadius:6, background:"transparent", color:"rgba(255,255,255,0.4)", cursor:"pointer", fontSize:11, fontFamily:"inherit", whiteSpace:"nowrap" }}>
+      <div className="workspace-sidebar-footer">
+        <button type="button" className="workspace-button" aria-label="ログアウト" onClick={()=>supabase.auth.signOut()}>
           {sideOpen?"ログアウト":"→"}
         </button>
-        {sideOpen&&<div title={"ビルド日時(UTC): " + __BUILD_TIME__} style={{ marginTop:6, textAlign:"center", color:"rgba(255,255,255,0.28)", fontSize:9, lineHeight:1.5, whiteSpace:"nowrap" }}>
+        {sideOpen&&<div className="workspace-build" title={"ビルド日時(UTC): " + __BUILD_TIME__}>
           {"v" + __APP_VERSION__ + " · " + __GIT_COMMIT__}<br/>{__BUILD_TIME__ + " UTC"}
         </div>}
       </div>
     </aside>
     {sideOpen&&<button className="mobile-backdrop" aria-label="メニューを閉じる" onClick={()=>setSideOpen(false)}/>}
-    <main className="app-main" style={{ flex:1, overflow:"hidden", display:"flex", flexDirection:"column", background:"#fff" }}>
-      <div style={{ padding:"10px 18px", borderBottom:"1px solid #f0f0f0", display:"flex", alignItems:"center", gap:8 }}>
-        <button aria-label={sideOpen?"メニューを閉じる":"メニューを開く"} aria-expanded={sideOpen} aria-controls="app-navigation" onClick={()=>setSideOpen(x=>!x)} style={{ background:"none", border:"none", cursor:"pointer", color:"#9ca3af", fontSize:18, padding:4, flexShrink:0 }}>☰</button>
-        <h2 style={{ fontSize:14, fontWeight:500 }}>
-          {tab==="home"&&"\u4eca\u65e5\u306e\u696d\u52d9"}
-          {tab==="masters"&&"\u30de\u30b9\u30bf\u30fc\u30fb\u8a2d\u5b9a"}
-          {tab==="chat"&&"💬 書類作成（AI + 直接入力）"}
-          {tab==="history"&&("📋 発行履歴（計" + (visibleHistory||[]).length + "件）")}
-          {tab==="products"&&"📦 商品マスター"}
-          {tab==="customers"&&"👥 顧客マスター"}
-          {tab==="settings"&&"⚙️ 設定"}
-          {tab==="operations"&&"⇄ 在庫・入金・権限"}
-        </h2>
-        {role==='admin'&&!previewUser&&<button style={{marginLeft:'auto'}} onClick={showPreviewPicker}>スタッフ画面を確認</button>}
+    <main id="workspace-main" className="app-main workspace-main" tabIndex={-1}>
+      <div className="workspace-header">
+        <button type="button" className="workspace-icon-button" aria-label={sideOpen?"メニューを閉じる":"メニューを開く"}
+          aria-expanded={sideOpen} aria-controls="app-navigation" onClick={()=>setSideOpen(open=>!open)}>
+          <WorkspaceIcon name="menu"/>
+        </button>
+        <h1>{activeTitle}</h1>
+        {role==='admin'&&!previewUser&&<button type="button" className="workspace-button workspace-preview-action" onClick={showPreviewPicker}>
+          スタッフ画面<span>を確認</span>
+        </button>}
       </div>
       {previewError&&<div role="alert">{previewError}</div>}
       {previewUsers&&<div style={{padding:12,background:'#eff6ff'}}><label>確認するスタッフ <select defaultValue="" onChange={e=>{const selected=previewUsers.find(u=>u.user_id===e.target.value);if(selected)startPreview(selected);}}><option value="">選択してください</option>{previewUsers.map(u=><option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label> <button onClick={()=>setPreviewUsers(null)}>閉じる</button>{!previewUsers.length&&<span> スタッフが登録されていません。</span>}</div>}
       {previewUser&&<div role="status" style={{padding:10,background:'#fef3c7',color:'#78350f',display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}><span>スタッフ画面の確認：{previewUser.email}（読み取り専用・実際の権限は変更されません）</span><button onClick={endPreview}>管理者に戻る</button></div>}
       {loadError&&<div role="alert" style={{padding:14,background:'#fef2f2',color:'#b91c1c'}}>{'\u30c7\u30fc\u30bf\u53d6\u5f97\u5931\u6557: '}{loadError} <button onClick={()=>window.location.reload()}>{'\u518d\u8aad\u8fbc'}</button></div>}
       {!companyState.company&&<div role="status" style={{padding:12}}>会社情報が未登録です。管理者が「マスター・設定 → 会社・設定」で登録してください。</div>}
-      <div style={{ flex:1, overflow:"hidden" }}>
+      <div className="workspace-content">
         {tab==="home"&&<HomeDashboard history={visibleHistory} products={products} onNavigate={(tab,filter="")=>{setRouteFilter(filter);setTab(tab);}}/>}
         {tab==="masters"&&<div style={{display:'flex',flexDirection:'column',height:'100%'}}><div style={{padding:10,display:'flex',gap:8}}><Btn onClick={()=>setMasterTab('customers')}>顧客マスター</Btn>{effectiveRole==='admin'&&<><Btn onClick={()=>setMasterTab('settings')}>会社・設定</Btn><Btn onClick={()=>setMasterTab('events')}>入力・エラー記録</Btn></>}</div><div style={{flex:1,overflow:'auto'}}>{masterTab==='customers'?<CustomersView customers={customers} setCustomers={setCustomers}/>:effectiveRole==='admin'?(masterTab==='events'?<InputEventsPanel db={db}/>:<SettingsView co={co} setCo={setCo}/>):<div style={{padding:20}}>管理者権限が必要です</div>}</div></div>}
 
         {tab==="chat"&&<ChatView key={previewUser?.user_id||'admin'} co={co} products={products} customers={customers} history={visibleHistory} setHistory={setHistory} setProducts={setProducts} setCustomers={setCustomers} user={user}/>}
-        {tab==="history"&&<HistoryErrorBoundary key={(previewUser?.user_id||'admin')+(routeFilter||"active")} onHome={()=>setTab("home")}><HistoryView initialStatus={routeFilter||"active"} history={visibleHistory} setHistory={setHistory} co={co} products={products} setProducts={setProducts} customers={customers} setCustomers={setCustomers} user={user} role={effectiveRole} previewMode={!!previewUser}/></HistoryErrorBoundary>}
+        {tab==="history"&&<HistoryErrorBoundary key={(previewUser?.user_id||'admin')+(routeFilter||"active")} onHome={()=>setTab("home")}><HistoryView loading={historyLoading} loadError={loadError} initialStatus={routeFilter||"active"} history={visibleHistory} setHistory={setHistory} co={co} products={products} setProducts={setProducts} customers={customers} setCustomers={setCustomers} user={user} role={effectiveRole} previewMode={!!previewUser}/></HistoryErrorBoundary>}
         {tab==="operations"&&<OperationsView key={previewUser?.user_id||'admin'} db={db} products={products} documents={visibleHistory} role={effectiveRole} onDocumentsRefresh={async()=>setHistory(await db.getDocuments())}/>}
         {tab==="products"&&<ProductsView initialNegative={routeFilter==="negative"} products={products} setProducts={setProducts} user={user} role={effectiveRole}/>}
         {tab==="customers"&&<CustomersView customers={customers} setCustomers={setCustomers}/>}
