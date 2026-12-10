@@ -1,5 +1,6 @@
 import './mobile.css';
 import './workspace.css';
+import './operations-ui.css';
 import { DetailPanel, WorkspaceIcon, WorkspaceNotice } from './components/WorkspaceUI.jsx';
 import { initialTab } from './lib/navigation.js';
 import HistoryErrorBoundary from "./components/HistoryErrorBoundary.jsx";
@@ -72,19 +73,22 @@ function Btn({ children, onClick, variant="ghost", disabled, style={}, small }) 
 function Field({ label, children }) {
   return <div style={{ marginBottom:10 }}><label style={{ display:"block", fontSize:11, color:"#6b7280", fontWeight:500 }}><span style={{display:"block",marginBottom:4}}>{label}</span>{children}</label></div>;
 }
-function Modal({ title, onClose, children, maxW=560, tall }) {
+function Modal({ title, onClose, children, maxW=560, tall, footer, editor=false }) {
   return <div className="app-modal-overlay" onClick={e=>e.target===e.currentTarget&&onClose()} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300, padding:12 }}>
-    <div className="app-modal" style={{ background:"#fff", borderRadius:12, width:"100%", maxWidth:maxW, maxHeight:tall?"96vh":"90vh", overflow:"auto", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
+    <div className={editor?"app-modal sales-editor":"app-modal"} style={{ background:"#fff", borderRadius:12, width:"100%", maxWidth:maxW, maxHeight:tall?"96vh":"90vh", overflow:"auto", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"12px 18px", borderBottom:"1px solid #f0f0f0", position:"sticky", top:0, background:"#fff", zIndex:1 }}>
         <span style={{ fontWeight:600, fontSize:15 }}>{title}</span>
         <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", fontSize:22, color:"#9ca3af", lineHeight:1 }}>×</button>
       </div>
-      <div style={{ padding:16 }}>{children}</div>
+      <div className={editor?"sales-editor-content":undefined} style={{ padding:16 }}>{children}</div>
+      {footer&&<footer className="sales-editor-footer">{footer}</footer>}
     </div>
   </div>;
 }
 
 function ItemsEditor({ items, products, onChange, docType="納品書" }) {
+  const [openLines,setOpenLines] = useState([]);
+  const toggleLine = index=>setOpenLines(lines=>lines.includes(index)?lines.filter(line=>line!==index):[...lines,index]);
   const upd = (i, k, v) => {
     onChange(items.map((it, j) => {
       if (j !== i) return it;
@@ -95,7 +99,10 @@ function ItemsEditor({ items, products, onChange, docType="納品書" }) {
     }));
   };
   const addItem = () => onChange([...items, draftItem(tod(), docType)]);
-  const remItem = (i) => onChange(items.filter((_,j)=>j!==i));
+  const remItem = (index) => {
+    setOpenLines(lines=>lines.filter(line=>line!==index).map(line=>line>index?line-1:line));
+    onChange(items.filter((_,i)=>i!==index));
+  };
   const fill = (i, p) => {
     const u = { ...items[i], productId:p.id, productCode:p.code, name:p.name, unit:p.unit, price:p.price, origin:p.origin||"", taxRate:p.taxRate||8, taxIncluded: docType === "領収書" ? true : Boolean(items[i].taxIncluded) };
     u.amount = Number(u.qty||0) * Number(u.price||0);
@@ -105,12 +112,12 @@ function ItemsEditor({ items, products, onChange, docType="納品書" }) {
   return <div>
     {tx.error&&<p role="alert" style={{color:"#b91c1c",fontSize:12}}>{"\u6570\u91cf\u30fb\u91d1\u984d\u306e\u5165\u529b\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044"}</p>}
     <div className="items-scroll" role="region" aria-label="明細一覧" tabIndex={0}>
-      <table className="items-table" style={{ width:"100%", borderCollapse:"separate", borderSpacing:0, fontSize:12, minWidth:1020 }}>
+      <table className="items-table sales-items-table" style={{ width:"100%", borderCollapse:"separate", borderSpacing:0, fontSize:12, minWidth:1020 }}>
         <thead><tr style={{ background:N, color:"#fff" }}>
           {["日付","品名","産地","ケース","入数","数量","単位","単価","金額","税率","税種",""].map((h,i)=><th key={i} style={{ padding:"7px 6px", fontWeight:400, whiteSpace:"nowrap",position:"sticky",top:0,zIndex:1,background:N }}>{h}</th>)}
         </tr></thead>
         <tbody>
-          {items.map((it,i)=><tr key={i} style={{ borderBottom:"1px solid #f0f0f0" }}>
+          {items.map((it,i)=><tr key={i} className={openLines.includes(i)?"is-expanded":undefined} style={{ borderBottom:"1px solid #f0f0f0" }}>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:110, fontSize:11, padding:"4px 5px" }} type="date" aria-label={`明細 ${i+1} の日付`} value={it.date||""} onChange={e=>upd(i,"date",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}>
               <select style={{ ...SEL, width:210, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の品名`} value={itemProductSelection(it,products)} onChange={e=>{ const p=products.find(x=>x.id===e.target.value); if(p) fill(i,p); else if(e.target.value !== "__draft_name__") upd(i,"name",""); }}>
@@ -123,10 +130,10 @@ function ItemsEditor({ items, products, onChange, docType="納品書" }) {
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:70, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の産地`} value={it.origin||""} onChange={e=>upd(i,"origin",e.target.value)} placeholder="韓国産"/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:55, fontSize:11, padding:"4px 5px" }} type="number" aria-label={`明細 ${i+1} のケース数`} value={it.caseCount||""} onChange={e=>upd(i,"caseCount",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:50, fontSize:11, padding:"4px 5px" }} type="number" aria-label={`明細 ${i+1} の入数`} value={it.qtyPerCase||""} onChange={e=>upd(i,"qtyPerCase",e.target.value)}/></td>
-            <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:60, fontSize:11, padding:"4px 5px" }} type="number" aria-label={`明細 ${i+1} の数量`} value={it.qty||""} onChange={e=>upd(i,"qty",e.target.value)}/></td>
+            <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:60, fontSize:11, padding:"4px 5px" }} type="number" inputMode="decimal" aria-label={`明細 ${i+1} の数量`} value={it.qty||""} onChange={e=>upd(i,"qty",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:55, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の単位`} value={it.unit||""} onChange={e=>upd(i,"unit",e.target.value)}/></td>
-            <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:72, fontSize:11, padding:"4px 5px" }} type="number" aria-label={`明細 ${i+1} の単価`} value={it.price||""} onChange={e=>upd(i,"price",e.target.value)}/></td>
-            <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:78, fontSize:11, padding:"4px 5px", background:"#f3f4f6" }} type="number" value={it.amount||""} readOnly title="数量×単価から自動計算"/></td>
+            <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:72, fontSize:11, padding:"4px 5px" }} type="number" inputMode="decimal" aria-label={`明細 ${i+1} の単価`} value={it.price||""} onChange={e=>upd(i,"price",e.target.value)}/></td>
+            <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:78, fontSize:11, padding:"4px 5px", background:"#f3f4f6" }} type="number" aria-label={`明細 ${i+1} の金額`} value={it.amount||""} readOnly title="数量×単価から自動計算"/></td>
             <td style={{ padding:"3px 4px" }}>
               <select style={{ ...SEL, width:62, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の税率`} value={it.taxRate||8} onChange={e=>upd(i,"taxRate",Number(e.target.value))}>
                 <option value={8}>8%</option><option value={10}>10%</option>
@@ -138,11 +145,18 @@ function ItemsEditor({ items, products, onChange, docType="納品書" }) {
               </select>
             </td>
             <td style={{ padding:"3px 4px" }}><button aria-label={`明細 ${i+1} を削除`} onClick={()=>remItem(i)} style={{ background:"none", border:"none", cursor:"pointer", color:"#9ca3af", fontSize:16 }}>×</button></td>
+            <td className="sales-line-toggle-cell">
+              <button type="button" className="workspace-button" aria-expanded={openLines.includes(i)}
+                aria-label={`明細 ${i+1} の日付・税・ケース設定`} onClick={()=>toggleLine(i)}>
+                {openLines.includes(i)?"詳細を閉じる":"日付・税・ケース"}
+              </button>
+              <span>{it.date||"日付未入力"} · {it.taxRate||8}% {it.taxIncluded?"内税":"外税"}</span>
+            </td>
           </tr>)}
         </tbody>
       </table>
     </div>
-    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:8 }}>
+    <div className="sales-items-summary">
       <Btn small onClick={addItem}>＋ 品目追加</Btn>
       {items.length>0&&<div style={{ fontSize:12, color:"#6b7280" }}>
         {"小計: " + fm(tx.sub) + "円 ／ 消費税: " + fm(tx.tax) + "円 ／ "}
@@ -157,6 +171,9 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
   const empty = draftItem(tod(), "納品書");
   const [f, setF] = useState({ docType:"納品書", date:tod(), customer:"", subject:"", dueDate:"", expiryDate:"", conditions:"", bank:co.bankA||"", note:"", amount:"", description:"商品代として", items:[empty] });
   const [saving, setSaving] = useState(false);
+  const [formError,setFormError] = useState("");
+  const errorRef = useRef(null);
+  useEffect(()=>{if(formError)errorRef.current?.focus();},[formError]);
   const receiptPreviewItems = validItems(f.items);
   const receiptItemsTotal = previewTax(receiptPreviewItems).total;
   const receiptPreviewAmount = Number(f.amount||0) > 0 ? Number(f.amount) : receiptItemsTotal;
@@ -168,22 +185,25 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
     if (c && c.bank) upd("bank", c.bank);
   };
   const handleSave = async (print) => {
-    if (!f.customer) { await recordOrWarn(f.docType,'validation_error',[{code:'customer_missing',field:'customer'}]); alert("取引先を選択してください"); return; }
+    setFormError("");
+    if (!f.customer) { await recordOrWarn(f.docType,'validation_error',[{code:'customer_missing',field:'customer'}]); setFormError("取引先を選択してください"); return; }
     const aligned=alignUnitsWithMaster(f,products);
     const receiptItems = validItems(aligned.items);
     const validationError = validateDocument({ ...aligned, items: receiptItems });
-    if (validationError) { await recordOrWarn(f.docType,'validation_error',[validationEvent(validationError)]); alert(validationError); return; }
+    if (validationError) { await recordOrWarn(f.docType,'validation_error',[validationEvent(validationError)]); setFormError(validationError); return; }
     if(aligned.inventoryMode==='reserve'&&aligned.items.some(item=>item?.name&&(!item.productId||item.unit!=='kg'||Number(item.qty)<=0||!Number.isInteger(Number(item.caseCount||0))||Number(item.caseCount||0)<0))) {
-      await recordOrWarn(f.docType,'validation_error',[{code:'reservation_invalid',field:'inventory'}]);alert('在庫予約には商品マスターに登録済みのkg単位の商品と、正確なkg実重量・箱数が必要です。');return;
+      await recordOrWarn(f.docType,'validation_error',[{code:'reservation_invalid',field:'inventory'}]);setFormError('在庫予約には商品マスターに登録済みのkg単位の商品と、正確なkg実重量・箱数が必要です。');return;
     }
     const issues=pcaInputIssues(aligned,customers,products);
-    if(issues.length){await recordOrWarn(f.docType,'validation_error',issues);alert('PCA出力のため、表示された項目を確認してください。');return;}
+    if(issues.length){await recordOrWarn(f.docType,'validation_error',issues);setFormError('PCA出力のため、表示された項目を確認してください。');return;}
     const normalizedDoc = normalizeReceiptForSave({ ...aligned, items: receiptItems });
     if (!confirmReceiptAmount(normalizedDoc)) return;
     setSaving(true);
+    let savedDocument;
     try {
       const doc = f.docType === "領収書" ? normalizedDoc : aligned;
       const saved = await db.saveDocument(doc, user);
+      savedDocument = saved;
       if (saved._duplicate) {
         // 重複検知: 出庫処理はスキップ（在庫の二重減算防止）。PDFは既存書類で生成可
         setHistory(h=>[saved,...h.filter(x=>x.id!==saved.id)]);
@@ -207,10 +227,20 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
       if (result.stockLogs.length > 0) msgs.push("出庫記録: " + result.stockLogs.map(l=>l.name+"×"+l.qty).join("、"));
       if (msgs.length > 0) alert(msgs.join("\n"));
       onClose();
-    } catch(e) { await recordOrWarn(f.docType,'save_error',[failureEvent(e)]);alert((e._duplicate ? "⚠️ " : "エラー: ") + e.message); }
+    } catch(e) {
+      await recordOrWarn(f.docType,'save_error',[failureEvent(e)]);
+      setFormError(savedDocument ? `書類 ${savedDocument.docNo||""} は保存済みです。発行履歴を確認してください。 ${e.message}` : e.message);
+    }
     setSaving(false);
   };
-  return <Modal title={`📝 ${f.docType}を直接作成`} onClose={onClose} maxW={1400} tall>
+  return <Modal title={`${f.docType}を直接作成`} onClose={onClose} maxW={1400} tall editor footer={
+    <div className="sales-editor-actions">
+      <button type="button" className="workspace-button" onClick={onClose}>キャンセル</button>
+      <button type="button" className="workspace-button" onClick={()=>handleSave(false)} disabled={saving}>{saving?"保存中…":"保存"}</button>
+      <button type="button" className="workspace-button is-primary" onClick={()=>handleSave(true)} disabled={saving}>保存してPDF生成</button>
+    </div>
+  }>
+    {formError&&<div className="sales-form-error" tabIndex={-1} ref={errorRef}><WorkspaceNotice tone="error">{formError}</WorkspaceNotice></div>}
     <div className="document-form-grid" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:12 }}>
       <Field label="書類種別">
         <select style={SEL} value={f.docType} onChange={e=>{ const type=e.target.value; setF(x=>({...x,docType:type,items:(x.items||[]).map(it=>({...it,taxIncluded:type==="領収書"?true:Boolean(it.taxIncluded)}))})); }}>
@@ -253,17 +283,15 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
     <PcaReadiness doc={f} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={(index,item)=>setF(x=>({...x,items:x.items.map((it,i)=>i===index?item:it)}))}/>
     </>
     <Field label="備考"><input style={{ ...INP, marginTop:10 }} value={f.note} onChange={e=>upd("note",e.target.value)} placeholder="任意"/></Field>
-    <div style={{ display:"flex", gap:8, marginTop:14, justifyContent:"flex-end" }}>
-      <Btn onClick={onClose}>キャンセル</Btn>
-      <Btn variant="primary" onClick={()=>handleSave(false)} disabled={saving}>💾 保存</Btn>
-      <Btn variant="blue" onClick={()=>handleSave(true)} disabled={saving}>📄 保存してPDF生成</Btn>
-    </div>
   </Modal>;
 }
 
 function DocEditModal({ doc, onClose, onSave, co, products, customers, setProducts, setCustomers }) {
   const [d, setD] = useState(()=>alignUnitsWithMaster({...doc,subject:displayInvoiceSubject(doc)},products||[]));
   const [saving,setSaving]=useState(false);
+  const [formError,setFormError] = useState("");
+  const errorRef = useRef(null);
+  useEffect(()=>{if(formError)errorRef.current?.focus();},[formError]);
   const saveLock=useRef(false);
   const editReceiptItems = validItems(d.items);
   const editReceiptItemsTotal = previewTax(editReceiptItems).total;
@@ -271,16 +299,23 @@ function DocEditModal({ doc, onClose, onSave, co, products, customers, setProduc
   const upd = (k,v) => setD(x=>({...x,[k]:v}));
   const submit = async () => {
     if(saveLock.current)return;
+    setFormError("");
     const aligned=alignUnitsWithMaster(d,products||[]);
     const validationError=validateDocument(aligned);
-    if(validationError){await recordOrWarn(d.docType,'validation_error',[validationEvent(validationError)]);alert(validationError);return;}
+    if(validationError){await recordOrWarn(d.docType,'validation_error',[validationEvent(validationError)]);setFormError(validationError);return;}
     const issues=pcaInputIssues(aligned,customers,products);
-    if(issues.length){await recordOrWarn(d.docType,'validation_error',issues);alert('PCA出力のため、表示された項目を確認してください。');return;}
+    if(issues.length){await recordOrWarn(d.docType,'validation_error',issues);setFormError('PCA出力のため、表示された項目を確認してください。');return;}
     if(!confirmReceiptAmount(aligned))return;
     saveLock.current=true;setSaving(true);
     try{await onSave(aligned);}finally{saveLock.current=false;setSaving(false);}
   };
-  return <Modal title={`${d.docType} 編集`} onClose={onClose} maxW={1400} tall>
+  return <Modal title={`${d.docType} 編集`} onClose={onClose} maxW={1400} tall editor footer={
+    <div className="sales-editor-actions">
+      <button type="button" className="workspace-button" onClick={onClose}>キャンセル</button>
+      <button type="button" className="workspace-button is-primary" disabled={saving} onClick={submit}>{saving?"保存中…":"保存"}</button>
+    </div>
+  }>
+    {formError&&<div className="sales-form-error" tabIndex={-1} ref={errorRef}><WorkspaceNotice tone="error">{formError}</WorkspaceNotice></div>}
     <div className="document-form-grid" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:12 }}>
       <Field label="書類種別"><select style={SEL} disabled={Boolean(d.id)} value={d.docType} onChange={e=>upd("docType",e.target.value)}><option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option></select></Field>
       <Field label="日付"><input style={INP} type="date" value={d.date||""} onChange={e=>upd("date",e.target.value)}/></Field>
@@ -305,10 +340,6 @@ function DocEditModal({ doc, onClose, onSave, co, products, customers, setProduc
       <Field label="但し書き"><input style={INP} value={d.description||"商品代として"} onChange={e=>upd("description",e.target.value)}/></Field>
     </>}
     <Field label="備考"><input style={{ ...INP, marginTop:8 }} value={d.note||""} onChange={e=>upd("note",e.target.value)}/></Field>
-    <div style={{ display:"flex", gap:8, marginTop:14, justifyContent:"flex-end" }}>
-      <Btn onClick={onClose}>キャンセル</Btn>
-      <Btn variant="primary" disabled={saving} onClick={submit}>✅ 保存</Btn>
-    </div>
   </Modal>;
 }
 
@@ -516,7 +547,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
 
   return <div className="sales-view" style={{ display:"flex", flexDirection:"column", height:"100%" }}>
     <div className="sales-toolbar" style={{ padding:"8px 16px", borderBottom:"1px solid #f0f0f0", display:"flex", gap:8 }}>
-      <Btn small variant="primary" onClick={()=>setShowDirect(true)}>📝 直接作成</Btn>
+      <button type="button" className="workspace-button is-primary" onClick={()=>setShowDirect(true)}>直接作成</button>
       <span style={{ fontSize:11, color:"#9ca3af", alignSelf:"center" }}>または下のチャットでAI作成</span>
     </div>
     <div className="sales-thread" style={{ flex:1, overflowY:"auto", padding:"14px 18px", display:"flex", flexDirection:"column", gap:10 }}>
@@ -535,7 +566,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
           {msg.parseResult&&<ParseReviewCard result={msg.parseResult}/>}
         </div>;
       })}
-      {loading&&<div style={{ display:"flex" }}><div style={{ background:"#f3f4f6", borderRadius:"12px 12px 12px 3px", padding:"9px 13px" }}><span style={{ display:"inline-flex", gap:4 }}>{[0,1,2].map(i=><span key={i} style={{ width:5, height:5, borderRadius:"50%", background:"#9ca3af", display:"inline-block", animation:"blink 1.2s infinite", animationDelay:`${i*0.2}s` }}/>)}</span></div></div>}
+      {loading&&<WorkspaceNotice>書類の入力内容を確認中…</WorkspaceNotice>}
       <div ref={bottomRef}/>
     </div>
     {msgs.length<=1&&<div className="sales-suggestions" style={{ padding:"0 18px 8px", display:"flex", gap:6, flexWrap:"wrap" }}>
@@ -555,7 +586,6 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
     </div>
     {editTarget&&<DocEditModal doc={editTarget.doc} co={co} products={products} customers={customers} setProducts={setProducts} setCustomers={setCustomers} onClose={()=>setEditTarget(null)} onSave={handleEditSave}/>}
     {showDirect&&<DirectDocForm co={co} products={products} customers={customers} history={history} setHistory={setHistory} setProducts={setProducts} setCustomers={setCustomers} user={user} onClose={()=>setShowDirect(false)}/>}
-    <style>{`@keyframes blink{0%,80%,100%{opacity:0}40%{opacity:1}}`}</style>
   </div>;
 }
 
@@ -1075,6 +1105,12 @@ function ProductsView({ products, setProducts, user, role, initialNegative=false
   const [sortDir, setSortDir] = useState(1);
   const [catFilter, setCatFilter] = useState("全て");
   const [cellFilter, setCellFilter] = useState(null);
+  const [expandedProduct, setExpandedProduct] = useState(null);
+  const columns = [
+    ["code","コード"],["category","分類"],["name","商品名"],["origin","産地"],["unit","単位"],
+    ["purchasePrice","仕入単価"],["price","販売単価"],["margin","利益率"],["taxRate","税率"],["stock","在庫"],
+  ];
+  const columnLabel = key=>columns.find(([name])=>name===key)?.[1];
   const [receiving, setReceiving] = useState({ qty:"", supplier:"", note:"" });
   const [adjustQty, setAdjustQty] = useState("");
   const [adjustReason,setAdjustReason]=useState("");
@@ -1086,7 +1122,13 @@ function ProductsView({ products, setProducts, user, role, initialNegative=false
   const upd = (k,v) => setF(x=>({...x,[k]:v}));
   const updR = (k,v) => setReceiving(x=>({...x,[k]:v}));
   const selectCell = (key, value) => setCellFilter(prev => prev?.key === key && prev?.value === String(value ?? "") ? null : { key, value: String(value ?? "") });
-  const filterableCell = (key, value, children, style={}) => <td title="クリックしてこの内容で絞り込み（再クリックで解除）" onClick={()=>selectCell(key,value)} style={{ padding:"6px 10px", cursor:"pointer", background:cellFilter?.key===key&&cellFilter?.value===String(value??"")?"#dbeafe":undefined, ...style }}>{children}</td>;
+  const filterableCell = (key, value, children) => {
+    const active = cellFilter?.key===key && cellFilter?.value===String(value??"");
+    return <td role="cell" className={`product-cell product-${key}`} data-label={columnLabel(key)}>
+      <button type="button" className="master-cell-filter" aria-pressed={active}
+        title="この内容で絞り込み（再度選択して解除）" onClick={()=>selectCell(key,value)}>{children||"—"}</button>
+    </td>;
+  };
   const sort = (key) => { if(sortKey===key) setSortDir(d=>-d); else { setSortKey(key); setSortDir(1); } };
   const filtered = products.filter(p => (showArchived||!p.archivedAt||onlyNegative) && (!onlyNegative||Number(p.stock)<0) && (catFilter==="全て" || p.category===catFilter) && (!cellFilter || String(p[cellFilter.key]??"")===cellFilter.value));
   const sorted = [...filtered].sort((a,b)=>{
@@ -1140,72 +1182,83 @@ function ProductsView({ products, setProducts, user, role, initialNegative=false
       alert("入庫完了。現在庫: " + newStock + " " + logProduct.unit);
     } catch(e) { alert("入庫エラー: " + e.message); } finally {stockLock.current=false;setStockBusy(false);}
   };
-  const SortTh = ({k, label}) => <th onClick={()=>sort(k)} style={{ padding:"7px 10px", fontWeight:400, textAlign:"left", cursor:"pointer", whiteSpace:"nowrap", userSelect:"none" }}>
-    {label + (sortKey===k?(sortDir===1?"▲":"▼"):"")}
-  </th>;
-  return <div style={{ height:"100%", display:"flex", flexDirection:"column" }}>
-    <div style={{ padding:"10px 16px", borderBottom:"1px solid #f0f0f0", display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
-      <span style={{ fontWeight:500, fontSize:14 }}>{"商品マスター（" + products.length + "件）"}</span>
-      <select style={{ ...SEL, width:110 }} value={catFilter} onChange={e=>setCatFilter(e.target.value)}>
-        <option>全て</option>
-        {categories.map(c=><option key={c} value={c}>{c}</option>)}
+  return <section className="master-view" aria-label="商品マスター一覧">
+    <div className="master-toolbar">
+      <span className="master-count">{filtered.length}件表示 <span>／ 全{products.length}件</span></span>
+      <select className="workspace-input" aria-label="商品分類" value={catFilter} onChange={e=>setCatFilter(e.target.value)}>
+        <option value="全て">全分類</option>
+        {categories.map(category=><option key={category}>{category}</option>)}
       </select>
-      <span style={{ fontSize:11, color:"#9ca3af" }}>▲▼ヘッダーで並び替え・内容をクリックで絞り込み（{filtered.length}件表示）</span>
-      {(cellFilter || catFilter!=="全て") && <Btn small onClick={()=>{setCellFilter(null);setCatFilter("全て");}}>✕ フィルタ解除{cellFilter ? `（${({code:"コード",category:"分類",name:"商品名",origin:"産地",unit:"単位",taxRate:"税率"})[cellFilter.key] || cellFilter.key}: ${cellFilter.value}）` : ""}</Btn>}
-      <div style={{ marginLeft:"auto", display:"flex", gap:6 }}>
-        {role==='admin'&&<Btn small onClick={openDeletedHistory}>削除履歴</Btn>}
-        <Btn variant="primary" small onClick={()=>open(null)}>＋ 新規登録</Btn>
+      <div className="product-mobile-sort">
+        <select className="workspace-input" aria-label="商品の並び替え" value={sortKey} onChange={e=>sort(e.target.value)}>
+          {columns.filter(([key])=>key!=="margin").map(([key,label])=><option key={key} value={key}>{label}</option>)}
+        </select>
+        <button type="button" className="workspace-button" onClick={()=>sort(sortKey)}>
+          {sortDir===1?"昇順 ↑":"降順 ↓"}
+        </button>
+      </div>
+      <div className="master-toolbar-actions">
+        {role==='admin'&&<button type="button" className="workspace-button" onClick={openDeletedHistory}>削除履歴</button>}
+        <button type="button" className="workspace-button is-primary" onClick={()=>open(null)}>新規登録</button>
       </div>
     </div>
-    <div style={{display:'flex',flexWrap:'wrap',gap:12,padding:8,fontSize:12}}><label><input type="checkbox" checked={onlyNegative} onChange={e=>setOnlyNegative(e.target.checked)}/>マイナス在庫のみ</label><label><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/>停用商品を表示</label>{products.some(p=>p.archivedAt&&Number(p.stock)!==0)&&<span role="status">停用商品にも在庫が残っています。「停用商品を表示」で確認してください。</span>}</div>
-    {products.some(p=>p.pendingReview)&&<div role="status" style={{padding:'8px 16px',background:'#fff7ed',color:'#9a3412'}}>自動登録された商品 {products.filter(p=>p.pendingReview).length} 件は管理者の確認が必要です。分類と在庫を確認してください。</div>}
-    <div style={{ flex:1, overflowX:"auto", overflowY:"auto" }}>
-      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12 }}>
-        <thead><tr style={{ background:N, color:"#fff" }}>
-          <SortTh k="code" label="コード"/>
-          <SortTh k="category" label="分類"/>
-          <SortTh k="name" label="商品名"/>
-          <SortTh k="origin" label="産地"/>
-          <SortTh k="unit" label="単位"/>
-          <SortTh k="purchasePrice" label="仕入単価"/>
-          <SortTh k="price" label="販売単価"/>
-          <th style={{ padding:"7px 10px", fontWeight:400 }}>利益率</th>
-          <SortTh k="taxRate" label="税率"/>
-          <SortTh k="stock" label="在庫"/>
-          <th style={{ padding:"7px 10px", fontWeight:400 }}>操作</th>
+    <div className="master-filter-row">
+      <label><input type="checkbox" checked={onlyNegative} onChange={e=>setOnlyNegative(e.target.checked)}/>マイナス在庫のみ</label>
+      <label><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/>停用商品を表示</label>
+      {(cellFilter||catFilter!=="全て")&&<button type="button" className="workspace-button" onClick={()=>{setCellFilter(null);setCatFilter("全て");}}>
+        絞り込みを解除{cellFilter&&`（${columnLabel(cellFilter.key)}: ${cellFilter.value}）`}
+      </button>}
+    </div>
+    {products.some(p=>p.archivedAt&&Number(p.stock)!==0)&&<WorkspaceNotice tone="warning">停用商品にも在庫が残っています。「停用商品を表示」で確認してください。</WorkspaceNotice>}
+    {products.some(p=>p.pendingReview)&&<WorkspaceNotice tone="warning">自動登録された商品 {products.filter(p=>p.pendingReview).length} 件は管理者の確認が必要です。</WorkspaceNotice>}
+    <div className="master-scroll">
+      {sorted.length===0?<div className="history-empty" role="status">{products.length?"該当する商品がありません。":"商品はまだ登録されていません。"}</div>:
+      <table className="master-table product-table" role="table" aria-label="商品一覧">
+        <thead role="rowgroup"><tr role="row">
+          {columns.map(([key,label])=><th key={key} role="columnheader" scope="col"
+            aria-sort={key===sortKey?(sortDir===1?"ascending":"descending"):undefined}>
+            {key==="margin"?label:<button type="button" className="master-sort" onClick={()=>sort(key)}>
+              {label}{sortKey===key&&(sortDir===1?" ↑":" ↓")}
+            </button>}
+          </th>)}
+          <th role="columnheader" scope="col">操作</th>
         </tr></thead>
-        <tbody>
-          {sorted.map((p,i)=>{
-            const margin = (p.purchasePrice&&p.price&&Number(p.price)>0) ? Math.round((1-Number(p.purchasePrice)/Number(p.price))*100) : null;
-            return <tr key={p.id} style={{ background:i%2===0?"#fff":"#f9fafb", borderBottom:"1px solid #f0f0f0" }}>
-              {filterableCell("code",p.code,p.code,{ color:"#9ca3af" })}
-              {filterableCell("category",p.category,p.category&&<span style={{ fontSize:11, background:"#eef2ff", color:"#3730a3", padding:"1px 7px", borderRadius:10 }}>{p.category}</span>)}
-              {filterableCell("name",p.name,p.name,{ fontWeight:500 })}
-              {filterableCell("origin",p.origin,p.origin)}
-              {filterableCell("unit",p.unit,p.unit)}
-              <td style={{ padding:"6px 10px", textAlign:"right", color:"#6b7280" }}>{p.purchasePrice?fm(p.purchasePrice)+"円":"-"}</td>
-              <td style={{ padding:"6px 10px", textAlign:"right" }}>{p.price?fm(p.price)+"円":"-"}</td>
-              <td style={{ padding:"6px 10px", textAlign:"right", color:margin!==null?(margin>=20?"#16a34a":margin>=0?"#d97706":"#dc2626"):"#9ca3af", fontWeight:500 }}>
-                {margin!==null ? margin+"%" : "-"}
-              </td>
-              {filterableCell("taxRate",p.taxRate,p.taxRate + "%")}
-              <td style={{ padding:"6px 10px", textAlign:"right", color:Number(p.stock)<0?"#dc2626":"inherit", fontWeight:500 }}>{fm(p.stock)}</td>
-              <td style={{ padding:"6px 8px" }}>
-                <div style={{ display:"flex", gap:4 }}>
-                  <Btn small onClick={()=>openLogs(p)}>📊 履歴/入庫</Btn>
-                  <Btn small onClick={()=>open(p)}>編集</Btn>
-                  {p.pendingReview&&<span>要確認</span>}
-                  {p.pendingReview&&role==='admin'&&<Btn small disabled={statusBusy} onClick={()=>reviewProduct(p)}>確認完了</Btn>}
-                  {p.archivedAt&&<span>停用済み</span>}
-                  {role==='admin'&&<Btn small variant={p.archivedAt?'ghost':'red'} disabled={statusBusy} onClick={()=>changeStatus(p,!p.archivedAt)}>{p.archivedAt?'再開':'停用'}</Btn>}
-                  {role==='admin'&&<Btn small variant="red" disabled={statusBusy} onClick={()=>deleteProduct(p)}>削除</Btn>}
+        <tbody role="rowgroup">
+          {sorted.map(product=>{
+            const margin = (product.purchasePrice&&product.price&&Number(product.price)>0)
+              ? Math.round((1-Number(product.purchasePrice)/Number(product.price))*100) : null;
+            const expanded = expandedProduct===product.id;
+            return <tr key={product.id} role="row" className={expanded?"is-expanded":undefined}>
+              {filterableCell("code",product.code,product.code)}
+              {filterableCell("category",product.category,product.category)}
+              {filterableCell("name",product.name,product.name)}
+              {filterableCell("origin",product.origin,product.origin)}
+              {filterableCell("unit",product.unit,product.unit)}
+              <td role="cell" className="product-cell product-purchasePrice metric" data-label="仕入単価">{product.purchasePrice?fm(product.purchasePrice)+"円":"—"}</td>
+              <td role="cell" className="product-cell product-price metric" data-label="販売単価">{product.price?fm(product.price)+"円":"—"}</td>
+              <td role="cell" className={`product-cell product-margin metric${margin===null?"":margin<0?" is-negative":margin>=20?" is-profit":" is-low-margin"}`} data-label="利益率">{margin!==null ? margin+"%" : "—"}</td>
+              {filterableCell("taxRate",product.taxRate,product.taxRate + "%")}
+              <td role="cell" className={`product-cell product-stock metric${Number(product.stock)<0?" is-negative":""}`} data-label="在庫">{fm(product.stock)}<span className="product-stock-unit"> {product.unit}</span></td>
+              <td role="cell" className="product-actions">
+                <button type="button" className="workspace-button product-expand" aria-expanded={expanded}
+                  aria-label={`${product.code||product.name} の詳細・操作`} onClick={()=>setExpandedProduct(expanded?null:product.id)}>
+                  {expanded?"詳細を閉じる":"詳細"}
+                </button>
+                <div className="master-row-actions">
+                  <button type="button" className="workspace-button" onClick={()=>openLogs(product)}>履歴・入庫</button>
+                  <button type="button" className="workspace-button" onClick={()=>open(product)}>編集</button>
+                  {product.pendingReview&&<span className="history-warning">要確認</span>}
+                  {product.pendingReview&&role==='admin'&&<button type="button" className="workspace-button" disabled={statusBusy} onClick={()=>reviewProduct(product)}>確認完了</button>}
+                  {product.archivedAt&&<span>停用済み</span>}
+                  {role==='admin'&&<button type="button" className="workspace-button" disabled={statusBusy} onClick={()=>changeStatus(product,!product.archivedAt)}>{product.archivedAt?'再開':'停用'}</button>}
+                  {role==='admin'&&<button type="button" className="workspace-button is-danger" disabled={statusBusy} onClick={()=>deleteProduct(product)}>削除</button>}
                 </div>
+                {!expanded&&(product.archivedAt||product.pendingReview)&&<span className="product-compact-status history-warning">{product.archivedAt?'停用済み':'要確認'}</span>}
               </td>
             </tr>;
           })}
-          {sorted.length===0&&<tr><td colSpan={11} style={{ textAlign:"center", padding:32, color:"#9ca3af" }}>{products.length===0?"商品を登録してください":"該当する商品がありません。フィルタを解除してください。"}</td></tr>}
         </tbody>
-      </table>
+      </table>}
     </div>
     {m==='deletedHistory'&&<Modal title="削除した商品の履歴" onClose={()=>setM(null)} maxW={640}>
       <p>最新100件を表示します。</p>{deletedHistory.length===0&&<p>削除履歴はありません。</p>}
@@ -1280,54 +1333,79 @@ function ProductsView({ products, setProducts, user, role, initialNegative=false
         <Btn variant="primary" onClick={save}>保存</Btn>
       </div>
     </Modal>}
-  </div>;
+  </section>;
 }
 
 function CustomersView({ customers, setCustomers }) {
   const [m, setM] = useState(null);
   const [f, setF] = useState({});
+  const [notice,setNotice] = useState(null);
+  const [formError,setFormError] = useState("");
+  const [saving,setSaving] = useState(false);
   const upd = (k,v) => setF(x=>({...x,[k]:v}));
-  const open = (c) => { setF(c||{ name:"", code:"", addr:"", contact:"", tel:"", bank:"", dueDays:30, note:"" }); setM("edit"); };
+  const open = (c) => { setFormError("");setF(c||{ name:"", code:"", addr:"", contact:"", tel:"", bank:"", dueDays:30, note:"" }); setM("edit"); };
   const save = async () => {
-    if (!f.name) { alert("顧客名は必須です"); return; }
-    try { await db.saveCustomer(f); setCustomers(await db.getCustomers()); setM(null); }
-    catch(e) { alert("保存エラー: " + e.message); }
+    if (saving) return;
+    if (!f.name) { setFormError("顧客名は必須です"); return; }
+    setSaving(true);
+    setFormError("");
+    try {
+      await db.saveCustomer(f);
+      setM(null);
+      try {
+        setCustomers(await db.getCustomers());
+        setNotice({tone:"success",text:"顧客情報を保存しました。"});
+      } catch {
+        setNotice({tone:"warning",text:"顧客情報は保存済みです。最新の一覧を表示するには再読み込みしてください。"});
+      }
+    } catch (error) {
+      setFormError("顧客情報を保存できませんでした。 "+error.message);
+    } finally { setSaving(false); }
   };
   const del = async (id) => {
     if (!confirm("削除しますか？")) return;
-    try { await db.deleteCustomer(id); setCustomers(customers.filter(c=>c.id!==id)); }
-    catch(e) { alert("削除エラー: " + e.message); }
+    try {
+      await db.deleteCustomer(id);
+      setCustomers(current=>current.filter(c=>c.id!==id));
+      setNotice({tone:"success",text:"顧客情報を削除しました。"});
+    } catch (error) {
+      setNotice({tone:"error",text:"顧客情報を削除できませんでした。 "+error.message});
+    }
   };
-  return <div style={{ height:"100%", display:"flex", flexDirection:"column" }}>
-    <div style={{ padding:"12px 18px", borderBottom:"1px solid #f0f0f0", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-      <span style={{ fontWeight:500 }}>{"顧客マスター（" + customers.length + "件）"}</span>
-      <Btn variant="primary" small onClick={()=>open(null)}>＋ 新規登録</Btn>
+  return <section className="master-view" aria-label="顧客マスター一覧">
+    <div className="master-toolbar">
+      <span className="master-count">顧客マスター <span>{customers.length}件</span></span>
+      <button type="button" className="workspace-button is-primary" onClick={()=>open(null)}>新規登録</button>
     </div>
-    <div style={{ flex:1, overflowY:"auto" }}>
-      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
-        <thead><tr style={{ background:N, color:"#fff" }}>
-          {["コード","顧客名","住所","担当者","TEL",""].map((h,i)=><th key={i} style={{ padding:"7px 10px", fontWeight:400, textAlign:"left" }}>{h}</th>)}
+    {notice&&<WorkspaceNotice tone={notice.tone}>{notice.text}
+      <button type="button" className="workspace-icon-button" aria-label="通知を閉じる" onClick={()=>setNotice(null)}><WorkspaceIcon name="close"/></button>
+    </WorkspaceNotice>}
+    <div className="master-scroll">
+      {customers.length===0?<div className="history-empty" role="status">顧客はまだ登録されていません。</div>:
+      <table className="master-table customer-table" role="table" aria-label="顧客一覧">
+        <thead role="rowgroup"><tr role="row">
+          {["コード","顧客名","住所","担当者","電話","操作"].map(label=><th key={label} role="columnheader" scope="col">{label}</th>)}
         </tr></thead>
-        <tbody>
-          {customers.map((c,i)=><tr key={c.id} style={{ background:i%2===0?"#fff":"#f9fafb", borderBottom:"1px solid #f0f0f0" }}>
-            <td style={{ padding:"7px 10px", color:"#9ca3af" }}>{c.code}</td>
-            <td style={{ padding:"7px 10px", fontWeight:500 }}>{c.name}</td>
-            <td style={{ padding:"7px 10px", fontSize:12, color:"#6b7280" }}>{c.addr}</td>
-            <td style={{ padding:"7px 10px" }}>{c.contact}</td>
-            <td style={{ padding:"7px 10px" }}>{c.tel}</td>
-            <td style={{ padding:"7px 10px" }}>
-              <div style={{ display:"flex", gap:5 }}>
-                <Btn small onClick={()=>open(c)}>編集</Btn>
-                <Btn small variant="red" onClick={()=>del(c.id)}>削除</Btn>
+        <tbody role="rowgroup">
+          {customers.map(customer=><tr key={customer.id} role="row">
+            <td role="cell" className="customer-code"><span>コード</span>{customer.code||"—"}</td>
+            <td role="cell" className="customer-name">{customer.name}</td>
+            <td role="cell" className="customer-address"><span>住所</span>{customer.addr||"—"}</td>
+            <td role="cell" className="customer-contact"><span>担当者</span>{customer.contact||"—"}</td>
+            <td role="cell" className="customer-tel"><span>電話</span>{customer.tel||"—"}</td>
+            <td role="cell" className="customer-actions">
+              <div className="master-row-actions">
+                <button type="button" className="workspace-button" onClick={()=>open(customer)}>編集</button>
+                <button type="button" className="workspace-button is-danger" onClick={()=>del(customer.id)}>削除</button>
               </div>
             </td>
           </tr>)}
-          {customers.length===0&&<tr><td colSpan={6} style={{ textAlign:"center", padding:32, color:"#9ca3af" }}>顧客を登録してください</td></tr>}
         </tbody>
-      </table>
+      </table>}
     </div>
     {m==="edit"&&<Modal title={f.id?"顧客編集":"顧客登録"} onClose={()=>setM(null)}>
-      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+      {formError&&<WorkspaceNotice tone="error">{formError}</WorkspaceNotice>}
+      <div className="document-form-grid" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
         <Field label="顧客コード"><input style={INP} value={f.code||""} onChange={e=>upd("code",e.target.value)} placeholder="C001"/></Field>
         <Field label="顧客名 *"><input style={INP} value={f.name||""} onChange={e=>upd("name",e.target.value)} placeholder="サンプル商店"/></Field>
         <Field label="住所"><input style={INP} value={f.addr||""} onChange={e=>upd("addr",e.target.value)}/></Field>
@@ -1339,10 +1417,10 @@ function CustomersView({ customers, setCustomers }) {
       <Field label="備考"><input style={{ ...INP, marginTop:4 }} value={f.note||""} onChange={e=>upd("note",e.target.value)}/></Field>
       <div style={{ display:"flex", gap:8, marginTop:14, justifyContent:"flex-end" }}>
         <Btn onClick={()=>setM(null)}>キャンセル</Btn>
-        <Btn variant="primary" onClick={save}>保存</Btn>
+        <button type="button" className="workspace-button is-primary" onClick={save} disabled={saving}>{saving?"保存中…":"保存"}</button>
       </div>
     </Modal>}
-  </div>;
+  </section>;
 }
 
 function SealUploader({ label, value, onChange }) {
