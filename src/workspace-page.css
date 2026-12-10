@@ -6,6 +6,10 @@
   padding: 0 var(--space-6) var(--space-6);
 }
 .workspace-secondary-copy { font-size: var(--font-small); line-height: 1.55; color: var(--muted); }
+.workspace-preview-picker { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--page); border-bottom: 1px solid var(--border); }
+.workspace-preview-picker .workspace-field { flex: 0 1 20rem; }
+.workspace-preview-picker p { margin: 0; }
+.workspace-preview-exit { flex-shrink: 0; }
 .workspace-master-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .workspace-master-nav {
   display: flex;
@@ -94,6 +98,8 @@
   .workspace-page { padding-inline: var(--space-3); }
   .workspace-master-nav { gap: var(--space-1); padding-inline: var(--space-2); }
   .workspace-master-nav .workspace-button { min-height: 44px; font-size: 12px; }
+  .workspace-preview-picker .workspace-field { flex: 1 1 12rem; }
+  .workspace-preview-picker .workspace-button, .workspace-preview-exit { min-height: 44px; }
   .home-workspace-columns, .settings-upload-grid, .settings-banks { grid-template-columns: 1fr; }
   .home-workspace-columns > :last-child { grid-row: 1; }
   .home-quick-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }

@@ -1705,9 +1705,22 @@ export default function App() {
           スタッフ画面<span>を確認</span>
         </button>}
       </div>
-      {previewError&&<div role="alert">{previewError}</div>}
-      {previewUsers&&<div style={{padding:12,background:'#eff6ff'}}><label>確認するスタッフ <select defaultValue="" onChange={e=>{const selected=previewUsers.find(u=>u.user_id===e.target.value);if(selected)startPreview(selected);}}><option value="">選択してください</option>{previewUsers.map(u=><option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label> <button onClick={()=>setPreviewUsers(null)}>閉じる</button>{!previewUsers.length&&<span> スタッフが登録されていません。</span>}</div>}
-      {previewUser&&<div role="status" style={{padding:10,background:'#fef3c7',color:'#78350f',display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}><span>スタッフ画面の確認：{previewUser.email}（読み取り専用・実際の権限は変更されません）</span><button onClick={endPreview}>管理者に戻る</button></div>}
+      {previewError&&<WorkspaceNotice tone="error">スタッフ一覧を取得できませんでした。 {previewError}</WorkspaceNotice>}
+      {previewUsers&&<div className="workspace-preview-picker">
+        <WorkspaceField label="確認するスタッフ">
+          <select className="workspace-input" defaultValue="" disabled={!previewUsers.length}
+            onChange={event=>{const selected=previewUsers.find(person=>person.user_id===event.target.value);if(selected)startPreview(selected);}}>
+            <option value="">選択してください</option>
+            {previewUsers.map(person=><option key={person.user_id} value={person.user_id}>{person.email}</option>)}
+          </select>
+        </WorkspaceField>
+        <WorkspaceButton onClick={()=>setPreviewUsers(null)}>閉じる</WorkspaceButton>
+        {!previewUsers.length&&<p className="workspace-secondary-copy" role="status">スタッフが登録されていません。</p>}
+      </div>}
+      {previewUser&&<WorkspaceNotice tone="warning">
+        <span>スタッフ画面の確認：{previewUser.email}（読み取り専用・実際の権限は変更されません）</span>
+        <WorkspaceButton className="workspace-preview-exit" onClick={endPreview}>管理者に戻る</WorkspaceButton>
+      </WorkspaceNotice>}
       {loadError&&<WorkspaceNotice tone="error"><span>データを取得できませんでした。 {loadError}</span><WorkspaceButton className="workspace-reload" onClick={()=>window.location.reload()}>再読み込み</WorkspaceButton></WorkspaceNotice>}
       {!companyState.company&&<WorkspaceNotice tone="warning">会社情報が未登録です。管理者が「マスター・設定 → 会社・設定」で登録してください。</WorkspaceNotice>}
       <div className="workspace-content">
