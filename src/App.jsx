@@ -1,7 +1,11 @@
 import './mobile.css';
+import './design-system/tokens.css';
+import './design-system/primitives.css';
 import './workspace.css';
+import './workspace-page.css';
 import './operations-ui.css';
-import { DetailPanel, WorkspaceIcon, WorkspaceNotice } from './components/WorkspaceUI.jsx';
+import { DetailPanel } from './components/WorkspaceUI.jsx';
+import { WorkspaceButton, WorkspaceField, WorkspaceIcon, WorkspaceNotice, WorkspaceSection } from './design-system/components.jsx';
 import { initialTab } from './lib/navigation.js';
 import HistoryErrorBoundary from "./components/HistoryErrorBoundary.jsx";
 import { historyDocumentView } from "./lib/history-display.js";
@@ -1425,87 +1429,117 @@ function CustomersView({ customers, setCustomers }) {
 
 function SealUploader({ label, value, onChange }) {
   const ref = useRef(null);
-  const handleFile = (e) => {
-    const file = e.target.files?.[0];
+  const [error,setError] = useState("");
+  const handleFile = event=>{
+    const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
-    if (file.size > 2*1024*1024) { alert("2MB以下の画像を選択してください"); return; }
+    setError("");
+    if (file.size > 2*1024*1024) {
+      setError("2MB以下の画像を選択してください。");
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = (ev) => onChange(ev.target.result);
+    reader.onload = ()=>onChange(reader.result);
+    reader.onerror = ()=>setError("画像を読み込めませんでした。");
     reader.readAsDataURL(file);
   };
-  return <div style={{ marginBottom:16 }}>
-    <label style={{ display:"block", fontSize:12, color:"#6b7280", marginBottom:8, fontWeight:500 }}>{label}</label>
-    <div style={{ display:"flex", alignItems:"center", gap:14 }}>
-      <div style={{ width:72, height:72, border:"1px dashed #d1d5db", borderRadius:8, display:"flex", alignItems:"center", justifyContent:"center", background:"#f9fafb", flexShrink:0, overflow:"hidden" }}>
-        {value?<img src={value} style={{ width:"100%", height:"100%", objectFit:"contain" }} alt="印鑑"/>:<span style={{ fontSize:11, color:"#9ca3af", textAlign:"center" }}>未設定</span>}
-      </div>
-      <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
-        <input ref={ref} type="file" accept="image/png,image/jpeg,image/gif" style={{ display:"none" }} onChange={handleFile}/>
-        <Btn small onClick={()=>ref.current?.click()}>📁 画像を選択</Btn>
-        {value&&<Btn small variant="red" onClick={()=>onChange("")}>削除</Btn>}
-        <div style={{ fontSize:11, color:"#9ca3af" }}>PNG推奨 / 2MB以下<br/>背景透過PNGが綺麗です</div>
+  return <div className="settings-upload">
+    <strong>{label}</strong>
+    <div className="settings-upload-row">
+      <div className="settings-upload-preview">{value?<img src={value} alt={label}/>:<span>未設定</span>}</div>
+      <div className="settings-upload-controls">
+        <input ref={ref} hidden type="file" accept="image/png,image/jpeg,image/gif" aria-label={label+"の画像"} onChange={handleFile}/>
+        <WorkspaceButton aria-label={label+"の画像を選択"} onClick={()=>ref.current?.click()}>画像を選択</WorkspaceButton>
+        {value&&<WorkspaceButton variant="danger" aria-label={label+"の画像を削除"} onClick={()=>{setError("");onChange("");}}>削除</WorkspaceButton>}
+        <span>PNG・JPEG・GIF、2MB以下</span>
       </div>
     </div>
+    {error&&<WorkspaceNotice tone="error">{error}</WorkspaceNotice>}
   </div>;
 }
 
 function SettingsView({ co, setCo }) {
-  const [c, setC] = useState({ ...co });
-  const save = async () => { try { await db.saveCompany(c); setCo(c); alert("保存しました"); } catch (e) { alert("設定保存エラー: " + e.message); } };
-  const f = (label, key) => <Field label={label}><input style={INP} value={c[key]||""} onChange={e=>setC(x=>({...x,[key]:e.target.value}))}/></Field>;
-  return <div style={{ padding:20, maxWidth:560, overflowY:"auto", height:"100%" }}>
-    <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:18, marginBottom:14 }}>
-      <div style={{ fontWeight:600, fontSize:14, marginBottom:14, paddingBottom:8, borderBottom:"1px solid #f0f0f0" }}>🏢 自社情報</div>
-      {f("会社名","name")}
-      {f("担当者名","manager")}
-      {f("住所","addr")}
-      {f("TEL","tel")}
-      {f("FAX","fax")}
-      {f("適格請求書登録番号","regNo")}
-      {f("振込先A（主）","bankA")}
-      {f("振込先B（副）","bankB")}
-      {f("管理者メール（カンマ区切り）","adminEmails")}
-      <div style={{ fontSize:11, color:"#6b7280", marginBottom:10 }}>管理者は全員の発行履歴・明細CSVを閲覧できます。普通ユーザーは自分の作成分のみです。</div>
-      <Btn variant="primary" onClick={save} small>保存</Btn>
+  const [draft,setDraft] = useState(()=>({...co}));
+  const [saving,setSaving] = useState(false);
+  const [feedback,setFeedback] = useState(null);
+  const update = (key,value)=>setDraft(current=>({...current,[key]:value}));
+  const save = async()=>{
+    if (saving) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await db.saveCompany(draft);
+      setCo(draft);
+      setFeedback({tone:"success",text:"会社設定を保存しました。"});
+    } catch (error) {
+      setFeedback({tone:"error",text:"会社設定を保存できませんでした。 "+error.message});
+    } finally { setSaving(false); }
+  };
+  const field = (label,key,wide=false,options={})=><WorkspaceField label={label} className={wide?"is-wide":undefined}>
+    <input className="workspace-input" {...options} value={draft[key]||""} onChange={event=>update(key,event.target.value)}/>
+  </WorkspaceField>;
+
+  return <section className="settings-screen" aria-label="会社・設定" aria-busy={saving}>
+    <div className="workspace-page settings-body">
+      <fieldset className="settings-fields" disabled={saving}>
+        <WorkspaceSection title="会社情報" description="発行書類に表示する自社情報を管理します。">
+          <div className="settings-grid">
+            {field("会社名","name")}
+            {field("担当者名","manager")}
+            {field("住所","addr",true)}
+            {field("電話番号","tel",false,{type:"tel"})}
+            {field("FAX","fax",false,{type:"tel"})}
+            {field("適格請求書登録番号","regNo")}
+          </div>
+        </WorkspaceSection>
+        <WorkspaceSection title="振込先と管理者">
+          <div className="settings-grid settings-banks">
+            {field("振込先A（主）","bankA")}
+            {field("振込先B（副）","bankB")}
+            {field("管理者メール（カンマ区切り）","adminEmails",true)}
+          </div>
+          <p className="workspace-secondary-copy">管理者は全員の発行履歴と明細CSVを閲覧できます。一般スタッフは自分の作成分のみです。</p>
+        </WorkspaceSection>
+        <WorkspaceSection title="ロゴと印鑑" description="ロゴはサイドバー、社印と担当印はPDFに表示されます。印鑑画像は会社設定に保存されます。">
+          <div className="settings-upload-grid">
+            <SealUploader label="会社ロゴ" value={draft.logoImg||""} onChange={value=>update("logoImg",value)}/>
+            <SealUploader label="社印（丸印・角印）" value={draft.sealImg||""} onChange={value=>update("sealImg",value)}/>
+            <SealUploader label="担当者印" value={draft.personSealImg||""} onChange={value=>update("personSealImg",value)}/>
+          </div>
+        </WorkspaceSection>
+      </fieldset>
     </div>
-    <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:18, marginBottom:14 }}>
-      <div style={{ fontWeight:600, fontSize:14, marginBottom:4, paddingBottom:8, borderBottom:"1px solid #f0f0f0" }}>🖼️ 会社ロゴ（左上に表示）</div>
-      <div style={{ fontSize:12, color:"#6b7280", marginBottom:12, paddingTop:6 }}>サイドバーのDAISHO文字の代わりに表示されます。</div>
-      <SealUploader label="会社ロゴ" value={c.logoImg||""} onChange={v=>setC(x=>({...x,logoImg:v}))}/>
-      <Btn variant="primary" onClick={save} small>ロゴを保存</Btn>
-    </div>
-    <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:18 }}>
-      <div style={{ fontWeight:600, fontSize:14, marginBottom:4, paddingBottom:8, borderBottom:"1px solid #f0f0f0" }}>🔴 印鑑設定（PDFに自動印刷）</div>
-      <div style={{ fontSize:12, color:"#6b7280", marginBottom:12, paddingTop:6 }}>社印は書類右上の会社情報横に、担当印は書類下部に印刷されます。</div>
-      <SealUploader label="社印（丸印・角印）" value={c.sealImg||""} onChange={v=>setC(x=>({...x,sealImg:v}))}/>
-      <SealUploader label="担当者印" value={c.personSealImg||""} onChange={v=>setC(x=>({...x,personSealImg:v}))}/>
-      <div style={{ background:"#fef9ec", border:"1px solid #fcd34d", borderRadius:6, padding:"8px 12px", fontSize:12, color:"#92400e", marginBottom:12 }}>
-        ⚠️ 印鑑画像はSupabaseのDBに保存されます。
-      </div>
-      <Btn variant="primary" onClick={save} small>印鑑を保存</Btn>
-    </div>
-  </div>;
+    <footer className="settings-footer">
+      {feedback&&<WorkspaceNotice tone={feedback.tone}>{feedback.text}</WorkspaceNotice>}
+      <WorkspaceButton variant="primary" onClick={save} disabled={saving}>{saving?"保存中…":"会社設定を保存"}</WorkspaceButton>
+    </footer>
+  </section>;
 }
 
 function LoginScreen({ onSignIn }) {
-  const [loading, setLoading] = useState(false);
-  return <div style={{ minHeight:"100vh", background:"linear-gradient(135deg,#0f1f44 0%,#1a3a6e 100%)", display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
-    <div style={{ width:"100%", maxWidth:400, textAlign:"center" }}>
-      <div style={{ border:"3px solid #2a6a2a", borderRadius:6, display:"inline-block", padding:"6px 20px", marginBottom:16 }}>
-        <span style={{ fontSize:24, fontWeight:"bold", color:"#4ade80", letterSpacing:4 }}>DAISHO</span>
-      </div>
-      <h1 style={{ color:"#fff", fontSize:18, fontWeight:300, letterSpacing:2, marginBottom:6 }}>業務書類 AIシステム</h1>
-      <p style={{ color:"rgba(255,255,255,0.4)", fontSize:13, marginBottom:28 }}>DAISHO</p>
-      <div style={{ background:"rgba(255,255,255,0.06)", border:"0.5px solid rgba(255,255,255,0.15)", borderRadius:12, padding:26 }}>
-        <p style={{ color:"rgba(255,255,255,0.5)", fontSize:13, marginBottom:18 }}>Google Workspaceアカウントでログイン</p>
-        <button onClick={async()=>{ setLoading(true); try { await onSignIn(); } catch (e) { alert("ログインエラー: " + e.message); } finally { setLoading(false); } }} disabled={loading}
-          style={{ display:"flex", alignItems:"center", gap:12, width:"100%", padding:"12px 16px", background:"#fff", border:"none", borderRadius:8, cursor:loading?"wait":"pointer", fontSize:14, fontFamily:"inherit", fontWeight:500, justifyContent:"center", opacity:loading?0.7:1 }}>
-          <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/></svg>
-          {loading?"ログイン中...":"Googleでログイン"}
-        </button>
-      </div>
-    </div>
-  </div>;
+  const [loading,setLoading] = useState(false);
+  const [error,setError] = useState(false);
+  const signIn = async()=>{
+    if(loading)return;
+    setLoading(true);
+    setError(false);
+    try { await onSignIn(); }
+    catch { setError(true); }
+    finally { setLoading(false); }
+  };
+  return <main className="workspace-theme workspace-login">
+    <section className="workspace-login-box" aria-labelledby="login-title">
+      <div className="workspace-login-brand"><span className="workspace-brand-mark" aria-hidden="true">大</span><strong>DAISHO</strong></div>
+      <h1 id="login-title">業務書類システム</h1>
+      <p>Google Workspace アカウントでログインしてください。</p>
+      {error&&<WorkspaceNotice tone="error">Googleでログインできませんでした。もう一度お試しください。</WorkspaceNotice>}
+      <WorkspaceButton className="workspace-google-login" onClick={signIn} disabled={loading} aria-busy={loading}>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/></svg>
+        {loading?"Googleに接続中…":"Googleでログイン"}
+      </WorkspaceButton>
+    </section>
+  </main>;
 }
 
 export default function App() {
@@ -1596,11 +1630,14 @@ export default function App() {
 
   useEffect(()=>{ const h=()=>setSideOpen(window.innerWidth>600); window.addEventListener("resize",h); return()=>window.removeEventListener("resize",h); },[]);
 
-  if (appLoading) return <div style={{ display:"flex", alignItems:"center", justifyContent:"center", height:"100vh", fontFamily:"sans-serif", color:"#6b7280", fontSize:14 }}>読み込み中...</div>;
+  if (appLoading) return <main className="workspace-theme workspace-login"><p role="status">読み込み中…</p></main>;
   if (!session) return <LoginScreen onSignIn={signInWithGoogle}/>;
-  if (companyState?.userId !== userId) return <main role="status" style={{padding:24}}>会社設定を読み込み中...</main>;
-  if (companyState.error) return <main role="alert" style={{padding:24}}>
-    会社設定を取得できませんでした。 <button onClick={()=>window.location.reload()}>再読み込み</button>
+  if (companyState?.userId !== userId) return <main className="workspace-theme workspace-login"><p role="status">会社設定を読み込み中…</p></main>;
+  if (companyState.error) return <main className="workspace-theme workspace-login">
+    <div className="workspace-login-box">
+      <WorkspaceNotice tone="error">会社設定を取得できませんでした。</WorkspaceNotice>
+      <WorkspaceButton onClick={()=>window.location.reload()}>再読み込み</WorkspaceButton>
+    </div>
   </main>;
 
   const co = companyState.company || {};
@@ -1625,7 +1662,7 @@ export default function App() {
     customers:"顧客マスター",settings:"設定",operations:"在庫・入金・権限"};
   const activeTitle = titles[tab] || tabs.find(([id])=>id===tab)?.[1];
 
-  return <div className="app-shell workspace-shell">
+  return <div className="app-shell workspace-shell workspace-theme">
     <a className="workspace-skip" href="#workspace-main">本文へ移動</a>
     <aside id="app-navigation" className={`app-sidebar workspace-sidebar${sideOpen?" is-open":""}`}>
       <div className="workspace-brand">
@@ -1671,11 +1708,25 @@ export default function App() {
       {previewError&&<div role="alert">{previewError}</div>}
       {previewUsers&&<div style={{padding:12,background:'#eff6ff'}}><label>確認するスタッフ <select defaultValue="" onChange={e=>{const selected=previewUsers.find(u=>u.user_id===e.target.value);if(selected)startPreview(selected);}}><option value="">選択してください</option>{previewUsers.map(u=><option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label> <button onClick={()=>setPreviewUsers(null)}>閉じる</button>{!previewUsers.length&&<span> スタッフが登録されていません。</span>}</div>}
       {previewUser&&<div role="status" style={{padding:10,background:'#fef3c7',color:'#78350f',display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}><span>スタッフ画面の確認：{previewUser.email}（読み取り専用・実際の権限は変更されません）</span><button onClick={endPreview}>管理者に戻る</button></div>}
-      {loadError&&<div role="alert" style={{padding:14,background:'#fef2f2',color:'#b91c1c'}}>{'\u30c7\u30fc\u30bf\u53d6\u5f97\u5931\u6557: '}{loadError} <button onClick={()=>window.location.reload()}>{'\u518d\u8aad\u8fbc'}</button></div>}
-      {!companyState.company&&<div role="status" style={{padding:12}}>会社情報が未登録です。管理者が「マスター・設定 → 会社・設定」で登録してください。</div>}
+      {loadError&&<WorkspaceNotice tone="error"><span>データを取得できませんでした。 {loadError}</span><WorkspaceButton className="workspace-reload" onClick={()=>window.location.reload()}>再読み込み</WorkspaceButton></WorkspaceNotice>}
+      {!companyState.company&&<WorkspaceNotice tone="warning">会社情報が未登録です。管理者が「マスター・設定 → 会社・設定」で登録してください。</WorkspaceNotice>}
       <div className="workspace-content">
-        {tab==="home"&&<HomeDashboard history={visibleHistory} products={products} onNavigate={(tab,filter="")=>{setRouteFilter(filter);setTab(tab);}}/>}
-        {tab==="masters"&&<div style={{display:'flex',flexDirection:'column',height:'100%'}}><div style={{padding:10,display:'flex',gap:8}}><Btn onClick={()=>setMasterTab('customers')}>顧客マスター</Btn>{effectiveRole==='admin'&&<><Btn onClick={()=>setMasterTab('settings')}>会社・設定</Btn><Btn onClick={()=>setMasterTab('events')}>入力・エラー記録</Btn></>}</div><div style={{flex:1,overflow:'auto'}}>{masterTab==='customers'?<CustomersView customers={customers} setCustomers={setCustomers}/>:effectiveRole==='admin'?(masterTab==='events'?<InputEventsPanel db={db}/>:<SettingsView co={co} setCo={setCo}/>):<div style={{padding:20}}>管理者権限が必要です</div>}</div></div>}
+        {tab==="home"&&<HomeDashboard history={visibleHistory} products={products} loading={historyLoading} loadError={loadError} onNavigate={(tab,filter="")=>{setRouteFilter(filter);setTab(tab);}}/>}
+        {tab==="masters"&&<div className="workspace-master-page">
+          <nav aria-label="マスター・設定メニュー" className="workspace-master-nav">
+            <WorkspaceButton aria-pressed={masterTab==='customers'} onClick={()=>setMasterTab('customers')}>顧客マスター</WorkspaceButton>
+            {effectiveRole==='admin'&&<>
+              <WorkspaceButton aria-pressed={masterTab==='settings'} onClick={()=>setMasterTab('settings')}>会社・設定</WorkspaceButton>
+              <WorkspaceButton aria-pressed={masterTab==='events'} onClick={()=>setMasterTab('events')}>入力・エラー記録</WorkspaceButton>
+            </>}
+          </nav>
+          <div className="workspace-master-content">
+            {masterTab==='customers'?<CustomersView customers={customers} setCustomers={setCustomers}/>
+              :effectiveRole==='admin'?(masterTab==='events'?<InputEventsPanel db={db}/>:<SettingsView co={co} setCo={setCo}/>)
+              :<WorkspaceNotice tone="warning">管理者権限が必要です。</WorkspaceNotice>}
+          </div>
+        </div>}
+
 
         {tab==="chat"&&<ChatView key={previewUser?.user_id||'admin'} co={co} products={products} customers={customers} history={visibleHistory} setHistory={setHistory} setProducts={setProducts} setCustomers={setCustomers} user={user}/>}
         {tab==="history"&&<HistoryErrorBoundary key={(previewUser?.user_id||'admin')+(routeFilter||"active")} onHome={()=>setTab("home")}><HistoryView loading={historyLoading} loadError={loadError} initialStatus={routeFilter||"active"} history={visibleHistory} setHistory={setHistory} co={co} products={products} setProducts={setProducts} customers={customers} setCustomers={setCustomers} user={user} role={effectiveRole} previewMode={!!previewUser}/></HistoryErrorBoundary>}
