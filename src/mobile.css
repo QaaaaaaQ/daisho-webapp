@@ -32,8 +32,8 @@
   .app-main{min-width:0;width:100%}
   .app-main>div:first-child{min-height:56px;padding:6px 14px!important}
   .app-main>div:first-child>button{min-width:44px;min-height:44px}
-  .app-sidebar{position:fixed!important;z-index:201;top:0;bottom:0;left:0;width:min(280px,85vw)!important;transform:translateX(-105%);visibility:hidden;box-shadow:0 0 24px #0003;transition:transform .2s ease,visibility 0s linear .2s!important}
-  .app-sidebar.is-open{transform:translateX(0);visibility:visible;transition-delay:0s!important}
+  .app-sidebar{position:fixed!important;z-index:201;top:0;bottom:0;left:0;width:min(280px,85vw)!important;box-shadow:0 0 24px #0003}
+  .app-sidebar:not(.is-open){display:none}
   .app-sidebar nav button{min-height:50px;padding:12px 18px!important;font-size:14px!important}
   .mobile-backdrop{display:block;position:fixed;inset:0;z-index:200;border:0;background:#0008}
   .app-modal-overlay{padding:0!important;align-items:stretch!important}
@@ -84,4 +84,3 @@
   .sales-composer button{height:44px!important;min-width:62px}
 }
 @media (max-width:360px){.document-form-grid{grid-template-columns:1fr!important}}
-@media (prefers-reduced-motion:reduce){.app-sidebar{transition:none!important}}
