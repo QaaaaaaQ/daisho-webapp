@@ -1,0 +1,220 @@
+{
+  "01-desktop-home": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1250,
+    "mainScrollWidth": 1250,
+    "headerHeight": 63,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "02-desktop-sales": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1250,
+    "mainScrollWidth": 1250,
+    "headerHeight": 63,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "03-desktop-history": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1250,
+    "mainScrollWidth": 1250,
+    "headerHeight": 63,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "04-desktop-tax-error": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1250,
+    "mainScrollWidth": 1250,
+    "headerHeight": 63,
+    "dialogRole": null,
+    "detailHeight": 686,
+    "tableWidths": []
+  },
+  "05-desktop-detail": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1250,
+    "mainScrollWidth": 1250,
+    "headerHeight": 63,
+    "dialogRole": null,
+    "detailHeight": 712,
+    "tableWidths": []
+  },
+  "06-desktop-products": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1250,
+    "mainScrollWidth": 1250,
+    "headerHeight": 63,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 1250,
+        "container": 1250
+      }
+    ]
+  },
+  "07-desktop-operations": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1250,
+    "mainScrollWidth": 1250,
+    "headerHeight": 63,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "08-desktop-customer-master": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1250,
+    "mainScrollWidth": 1250,
+    "headerHeight": 63,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 1250,
+        "container": 1250
+      }
+    ]
+  },
+  "09-desktop-settings": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1250,
+    "mainScrollWidth": 1250,
+    "headerHeight": 63,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "10-desktop-events-empty": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "mainWidth": 1250,
+    "mainScrollWidth": 1250,
+    "headerHeight": 63,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 1188,
+        "container": 1188
+      }
+    ]
+  },
+  "11-mobile-sales": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 74,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "12-mobile-document-editor": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 74,
+    "dialogRole": null,
+    "detailHeight": 844,
+    "tableWidths": [
+      {
+        "width": 358,
+        "container": 358
+      }
+    ]
+  },
+  "13-mobile-navigation": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 74,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "14-mobile-history": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 69,
+    "detailHeight": null,
+    "tableWidths": []
+  },
+  "15-mobile-products": {
+    "viewport": [
+      390,
+      844
+    ],
+    "rootWidth": 390,
+    "mainWidth": 390,
+    "mainScrollWidth": 390,
+    "headerHeight": 69,
+    "detailHeight": null,
+    "tableWidths": [
+      {
+        "width": 664,
+        "container": 390
+      }
+    ]
+  },
+  "16-desktop-login": {
+    "viewport": [
+      1440,
+      900
+    ],
+    "rootWidth": 1440,
+    "headerHeight": null,
+    "detailHeight": null,
+    "tableWidths": []
+  }
+}
