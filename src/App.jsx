@@ -23,6 +23,7 @@ import { pcaInvoicesToCSV } from "./lib/pca-sales.js";
 import { getPcaReceiptIssues, pcaReceiptsToCSV } from "./lib/pca-receipts.js";
 import { draftItem, localDate, validItems, validateDocument, documentTotal } from "./lib/domain";
 import { PcaReadiness } from './components/PcaReadiness.jsx';
+import { draftChecks, salesDraft } from './lib/ai-draft.js';
 import { saveValidatedDocument } from './lib/save-document.js';
 import { alignUnitsWithMaster } from './lib/unit-matching.js';
 import { itemProductSelection } from './lib/item-product-selection.js';
@@ -90,7 +91,7 @@ function Modal({ title, onClose, children, maxW=560, tall, footer, editor=false 
   </div>;
 }
 
-function ItemsEditor({ items, products, onChange, docType="納品書" }) {
+function ItemsEditor({ editableName=false, items, products, onChange, docType="納品書" }) {
   const [openLines,setOpenLines] = useState([]);
   const toggleLine = index=>setOpenLines(lines=>lines.includes(index)?lines.filter(line=>line!==index):[...lines,index]);
   const upd = (i, k, v) => {
@@ -129,7 +130,7 @@ function ItemsEditor({ items, products, onChange, docType="納品書" }) {
                 {itemProductSelection(it,products)==="__draft_name__" && <option value="__draft_name__">{it.name}（商品要確認）</option>}
                 {products.filter(p=>!p.archivedAt||p.id===it.productId).map(p=><option key={p.id} value={p.id} disabled={Boolean(p.archivedAt)}>{[p.code,p.name,p.origin,p.archivedAt?'停用済み':''].filter(Boolean).join(" / ")}</option>)}
               </select>
-              {it.name&&<span className="item-name-full">{it.name}</span>}
+              {editableName && (!it.name || itemProductSelection(it,products)==="__draft_name__") ? <input style={{...INP,marginTop:4}} aria-label={`明細 ${i+1} の新規品名`} placeholder="新しい品名" value={it.name||""} onChange={e=>upd(i,"name",e.target.value)}/> : it.name&&<span className="item-name-full">{it.name}</span>}
             </td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:70, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の産地`} value={it.origin||""} onChange={e=>upd(i,"origin",e.target.value)} placeholder="韓国産"/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:55, fontSize:11, padding:"4px 5px" }} type="number" aria-label={`明細 ${i+1} のケース数`} value={it.caseCount||""} onChange={e=>upd(i,"caseCount",e.target.value)}/></td>
@@ -139,12 +140,14 @@ function ItemsEditor({ items, products, onChange, docType="納品書" }) {
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:72, fontSize:11, padding:"4px 5px" }} type="number" inputMode="decimal" aria-label={`明細 ${i+1} の単価`} value={it.price||""} onChange={e=>upd(i,"price",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:78, fontSize:11, padding:"4px 5px", background:"#f3f4f6" }} type="number" aria-label={`明細 ${i+1} の金額`} value={it.amount||""} readOnly title="数量×単価から自動計算"/></td>
             <td style={{ padding:"3px 4px" }}>
-              <select style={{ ...SEL, width:62, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の税率`} value={it.taxRate||8} onChange={e=>upd(i,"taxRate",Number(e.target.value))}>
+              <select style={{ ...SEL, width:62, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の税率`} value={editableName && ![8,10].includes(Number(it.taxRate))?"":it.taxRate||8} onChange={e=>upd(i,"taxRate",Number(e.target.value))}>
+                {editableName&&<option value="" disabled>選択</option>}
                 <option value={8}>8%</option><option value={10}>10%</option>
               </select>
             </td>
             <td style={{ padding:"3px 4px" }}>
-              <select style={{ ...SEL, width:60, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の税種`} value={it.taxIncluded?"in":"ex"} onChange={e=>upd(i,"taxIncluded",e.target.value==="in")}>
+              <select style={{ ...SEL, width:60, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の税種`} value={editableName && typeof it.taxIncluded!=="boolean"?"":it.taxIncluded?"in":"ex"} onChange={e=>upd(i,"taxIncluded",e.target.value==="in")}>
+                {editableName&&<option value="" disabled>選択</option>}
                 <option value="ex">外税</option><option value="in">内税</option>
               </select>
             </td>
@@ -290,13 +293,14 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
   </Modal>;
 }
 
-function DocEditModal({ doc, onClose, onSave, co, products, customers, setProducts, setCustomers }) {
+function DocEditModal({ chatDraft=false, doc, onClose, onSave, co, products, customers, setProducts, setCustomers }) {
   const [d, setD] = useState(()=>alignUnitsWithMaster({...doc,subject:displayInvoiceSubject(doc)},products||[]));
   const [saving,setSaving]=useState(false);
   const [formError,setFormError] = useState("");
   const errorRef = useRef(null);
   useEffect(()=>{if(formError)errorRef.current?.focus();},[formError]);
   const saveLock=useRef(false);
+  const checks = chatDraft ? draftChecks(d,customers,products) : null;
   const editReceiptItems = validItems(d.items);
   const editReceiptItemsTotal = previewTax(editReceiptItems).total;
   const editReceiptAmountIsMismatched = editReceiptItems.length > 0 && Number(d.amount||0) > 0 && Math.abs(Number(d.amount) - editReceiptItemsTotal) > 0.01;
@@ -307,13 +311,13 @@ function DocEditModal({ doc, onClose, onSave, co, products, customers, setProduc
     const aligned=alignUnitsWithMaster(d,products||[]);
     const validationError=validateDocument(aligned);
     if(validationError){await recordOrWarn(d.docType,'validation_error',[validationEvent(validationError)]);setFormError(validationError);return;}
-    const issues=pcaInputIssues(aligned,customers,products);
-    if(issues.length){await recordOrWarn(d.docType,'validation_error',issues);setFormError('PCA出力のため、表示された項目を確認してください。');return;}
+    const issues=checks?.blocking ?? pcaInputIssues(aligned,customers,products);
+    if(issues.length){await recordOrWarn(d.docType,'validation_error',issues);setFormError(issues[0].message);return;}
     if(!confirmReceiptAmount(aligned))return;
     saveLock.current=true;setSaving(true);
     try{await onSave(aligned);}finally{saveLock.current=false;setSaving(false);}
   };
-  return <Modal title={`${d.docType} 編集`} onClose={onClose} maxW={1400} tall editor footer={
+  return <Modal title={`${d.docType||"下書き"} 編集`} onClose={onClose} maxW={1400} tall editor footer={
     <div className="sales-editor-actions">
       <button type="button" className="workspace-button" onClick={onClose}>キャンセル</button>
       <button type="button" className="workspace-button is-primary" disabled={saving} onClick={submit}>{saving?"保存中…":"保存"}</button>
@@ -321,7 +325,7 @@ function DocEditModal({ doc, onClose, onSave, co, products, customers, setProduc
   }>
     {formError&&<div className="sales-form-error" tabIndex={-1} ref={errorRef}><WorkspaceNotice tone="error">{formError}</WorkspaceNotice></div>}
     <div className="document-form-grid" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:12 }}>
-      <Field label="書類種別"><select style={SEL} disabled={Boolean(d.id)} value={d.docType} onChange={e=>upd("docType",e.target.value)}><option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option></select></Field>
+      <Field label="書類種別"><select style={SEL} disabled={Boolean(d.id)} value={d.docType||""} onChange={e=>{const type=e.target.value;if(chatDraft)setD(x=>({...x,docType:type,stockManaged:type==="納品書",inventoryMode:undefined}));else upd("docType",type);}}>{!d.docType&&<option value="">種類を選択</option>}<option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option></select></Field>
       <Field label="日付"><input style={INP} type="date" value={d.date||""} onChange={e=>upd("date",e.target.value)}/></Field>
       <Field label="入金期日"><input style={INP} type="date" value={d.dueDate||""} onChange={e=>upd("dueDate",e.target.value)}/></Field>
       <Field label="取引先"><input style={INP} value={d.customer||""} onChange={e=>upd("customer",e.target.value)}/></Field>
@@ -334,8 +338,8 @@ function DocEditModal({ doc, onClose, onSave, co, products, customers, setProduc
     <>
       <div style={{ fontWeight:500, fontSize:13, marginBottom:8 }}>{d.docType==="領収書"?"内容明細":"品目"}</div>
       <ShipmentChoice doc={d} onChange={v=>upd("stockManaged",v)} onModeChange={v=>upd("inventoryMode",v)}/>
-      <ItemsEditor items={d.items||[]} products={products||[]} docType={d.docType} onChange={items=>upd("items",items)}/>
-      <PcaReadiness doc={d} customers={customers||[]} products={products||[]} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={(index,item)=>setD(x=>({...x,items:(x.items||[]).map((it,i)=>i===index?item:it)}))}/>
+      <ItemsEditor editableName={chatDraft} items={d.items||[]} products={products||[]} docType={d.docType} onChange={items=>upd("items",items)}/>
+      {checks ? <div role="status">{checks.notices.join(" ")}{checks.blocking.map((issue,i)=><div key={i}>{issue.message}</div>)}</div> : <PcaReadiness doc={d} customers={customers||[]} products={products||[]} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={(index,item)=>setD(x=>({...x,items:(x.items||[]).map((it,i)=>i===index?item:it)}))}/>}
     </>
     {d.docType==="領収書"&&<>
       <Field label="金額（税込）"><input style={INP} type="number" value={d.amount||""} onChange={e=>upd("amount",e.target.value)} placeholder={editReceiptItems.length > 0 ? "空欄なら明細合計" : "例: 50000"}/></Field>
@@ -352,7 +356,7 @@ function DocCard({ doc, co, onEdit, onPrint, onSavePrint, saved, saving }) {
   const docTotal = totalFor(doc);
   const hasReceiptDetails = validItems(doc.items).length > 0;
   const tc = doc.docType==="請求書"?"#1d4ed8":doc.docType==="領収書"?"#7c3aed":doc.docType==="見積書"?"#d97706":"#047857";
-  return <div style={{ background:"#fff", border:"1.5px solid #e5e7eb", borderRadius:10, overflow:"hidden", marginTop:8, maxWidth:420, boxShadow:"0 2px 8px rgba(0,0,0,0.07)" }}>
+  return <div style={{ background:"#fff", border:"1.5px solid #e5e7eb", borderRadius:10, overflow:"hidden", marginTop:8, width:"100%", maxWidth:460, boxSizing:"border-box", boxShadow:"0 2px 8px rgba(0,0,0,0.07)" }}>
     <div style={{ background:N, padding:"9px 13px", display:"flex", alignItems:"center", gap:10 }}>
       <span style={{ background:tc, color:"#fff", fontSize:11, padding:"2px 7px", borderRadius:4, fontWeight:500 }}>{doc.docType}</span>
       <span style={{ color:"#fff", fontWeight:500, fontSize:14 }}>{doc.customer}</span>
@@ -366,15 +370,15 @@ function DocCard({ doc, co, onEdit, onPrint, onSavePrint, saved, saving }) {
       </div>)}
       {(doc.items||[]).length>3&&<div style={{ fontSize:11, color:"#9ca3af", padding:"2px 0" }}>{"...他 " + (doc.items.length-3) + "品目"}</div>}
       {doc.docType==="領収書"&&receiptAmountMismatch(doc)&&<div style={{ fontSize:11, color:"#b45309", background:"#fffbeb", borderRadius:5, padding:"4px 6px", marginTop:5 }}>⚠️ 手入力金額を優先（明細は参考）</div>}
-      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginTop:7, paddingTop:7, borderTop:"1px solid #f3f4f6" }}>
+      <div style={{ display:"grid", gap:10, marginTop:7, paddingTop:7, borderTop:"1px solid #f3f4f6" }}>
         <div>
           <div style={{ fontSize:11, color:"#6b7280" }}>{doc.docType==="領収書"&&!hasReceiptDetails ? "領収金額" : "小計 " + fm(tx.sub) + "円 / 消費税 " + fm(tx.tax) + "円"}</div>
           <div style={{ fontSize:15, fontWeight:600, marginTop:2 }}>{"合計 " + fm(docTotal) + "円"}</div>
         </div>
-        <div style={{ display:"flex", gap:5, flexWrap:"wrap", justifyContent:"flex-end" }}>
-          <Btn small onClick={onEdit}>{saved?"\u7de8\u96c6":"\u5185\u5bb9\u78ba\u8a8d\u30fb\u4fdd\u5b58"}</Btn>
+        <div className="sales-draft-actions" style={{ display:"flex", gap:8, flexWrap:"wrap", justifyContent:"flex-end" }}>
+          <Btn small disabled={saving} onClick={onEdit}>{saved?"\u7de8\u96c6":"\u5185\u5bb9\u78ba\u8a8d\u30fb\u4fdd\u5b58"}</Btn>
           {!saved&&<Btn small variant="blue" disabled={saving} onClick={onSavePrint}>保存してPDF生成</Btn>}
-          <Btn small variant="primary" disabled={!saved||saving} onClick={onPrint}>📄 PDF生成</Btn>
+          {saved&&<Btn small variant="primary" disabled={saving} onClick={onPrint}>PDF生成</Btn>}
           {saving&&<span style={{ fontSize:11, color:"#9ca3af", alignSelf:"center" }}>保存中...</span>}
           {!saving&&saved&&<span style={{ fontSize:11, color:"#16a34a", alignSelf:"center" }}>✓ 保存済</span>}
         </div>
@@ -383,7 +387,12 @@ function DocCard({ doc, co, onEdit, onPrint, onSavePrint, saved, saving }) {
   </div>;
 }
 
-function ParseReviewCard({ result }) {
+function fieldLabel(field) {
+  if(typeof field!=="string")return "入力内容";
+  return ({customer:'取引先',name:'品名',date:'日付',qty:'数量',price:'単価',amount:'金額',unit:'単位',taxRate:'税率',taxIncluded:'税区分',items:'明細',docType:'書類種別'})[String(field).split('.').pop()] || (/[ぁ-龯]/.test(field)?field:'入力内容');
+}
+
+function ParseReviewCard({ result, onEdit, onCancel }) {
   const doc = result?.doc || {};
   const items = Array.isArray(doc.items) ? doc.items : [];
   const missing = Array.isArray(result?.missing) ? result.missing : [];
@@ -404,10 +413,14 @@ function ParseReviewCard({ result }) {
       </div>)}
     </div>}
     {recognized.length===0&&items.length===0&&<div style={{ color:"#6b7280", marginBottom:5 }}>認識できた項目はありません。</div>}
-    {missing.length>0&&<div style={{ color:"#b45309", marginTop:7 }}>不足: {missing.join("、")}</div>}
+    {missing.length>0&&<div style={{ color:"#b45309", marginTop:7 }}>不足: {missing.map(fieldLabel).join("、")}</div>}
     {unrecognized.length>0&&<div style={{ color:"#b91c1c", marginTop:5 }}>
       <div>未認識・要確認:</div>
-      {unrecognized.map((x,i)=><div key={i} style={{ paddingLeft:8, marginTop:2 }}>・{x.field || "項目"}{x.raw ? `「${String(x.raw).slice(0,80)}」` : ""}{x.reason ? ` — ${x.reason}` : ""}</div>)}
+      {unrecognized.map((x,i)=><div key={i} style={{ paddingLeft:8, marginTop:2 }}>・{fieldLabel(x.field)}{x.raw ? `「${String(x.raw).slice(0,80)}」` : ""}{x.reason ? ` — ${String(x.reason)}` : ""}</div>)}
+    </div>}
+    {onEdit&&<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}}>
+      <button className="workspace-button is-primary" onClick={onEdit}>下書きを編集</button>
+      <button className="workspace-button" onClick={onCancel}>作成を中止</button>
     </div>}
   </div>;
 }
@@ -427,10 +440,13 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
   const [editTarget, setEditTarget] = useState(null);
   const [showDirect, setShowDirect] = useState(false);
   const [pendingParse, setPendingParse] = useState(null); // 書類作成の質問ループ中の会話履歴
-  const bottomRef = useRef(null);
+  const threadRef = useRef(null);
   const quickSaveLocks = useRef(new Set());
   const SUGG = ["5/5 サンプル商店 真河豚ドレス30×1,700円 税込 納品書","4月分 サンプル水産 さざえ請求書","サンプル食堂 まふぐ刺身6パック×6,600円 納品書"];
-  useEffect(()=>{ bottomRef.current?.scrollIntoView({ behavior:"smooth" }); }, [msgs, loading]);
+  useEffect(()=>{
+    const thread = threadRef.current;
+    if(thread) thread.scrollTop = thread.scrollHeight;
+  }, [msgs, loading]);
 
   const send = async (text) => {
     if (!text.trim() || loading) return;
@@ -443,33 +459,23 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
           setPendingParse(null);
           setMsgs(m=>[...m,{ id:tid(), role:"assistant", text:"書類作成を中止しました。最初からやり直せます。" }]);
         } else {
-        const convo = [...(pendingParse || []), { role:"user", content:text.trim() }];
+        const convo = [...(pendingParse?.conversation || []), { role:"user", content:text.trim() }];
         const res = await aiParse(convo, co, customers, products);
         if (res?.errorCode) {
-          setPendingParse(null);
           setMsgs(m=>[...m,{ id:tid(), role:"assistant", text:res.message || "AIサービスに接続できませんでした。書類は保存されていません。" }]);
-        } else if (res && res.need_info) {
-          // 不足情報・品名候補などを質問（揃うまで作成しない）
-          const q = res.message || "もう少し情報が必要です。取引先・品名・数量・単価を教えてください。";
-          const review = parseReviewContext(res, q);
-          setPendingParse([...convo, { role:"assistant", content:review }]);
-          setMsgs(m=>[...m,{ id:tid(), role:"assistant", text:q, parseResult:res }]);
         } else {
-        setPendingParse(null);
-        const parsed = res.doc || res;
-        const parsedValidation = validateDocument(parsed);
-        if (parsedValidation) {
-          await recordOrWarn(parsed.docType,'validation_error',[validationEvent(parsedValidation)]);
-          setPendingParse([...convo, { role:"assistant", content:parsedValidation }]);
-          setMsgs(m=>[...m,{ id:tid(), role:"assistant", text:parsedValidation }]);
-          setLoading(false);
-          return;
-        }
-        const prepared = {...normalizeReceiptForSave(alignUnitsWithMaster(parsed,products)),stockManaged:parsed.docType==="\u7d0d\u54c1\u66f8"};
-        const msgId = tid();
-        setDocStates(s=>({...s,[msgId]:{doc:prepared,saved:false,saving:false}}));
-        setMsgs(m=>[...m,{id:msgId,role:"assistant",text:"\u8349\u7a3f\u3092\u4f5c\u6210\u3057\u307e\u3057\u305f\u3002\u300c\u5185\u5bb9\u78ba\u8a8d\u30fb\u4fdd\u5b58\u300d\u3067\u78ba\u5b9a\u3057\u3066\u304f\u3060\u3055\u3044\u3002\u307e\u3060\u5728\u5eab\u306f\u52d5\u304b\u3057\u3066\u3044\u307e\u305b\u3093\u3002",doc:prepared}]);
-
+          const draft = salesDraft(res,convo.filter(m=>m.role==="user").map(m=>m.content).join("\n"),customers,products);
+          const msgId = tid();
+          if (draft.review) {
+            if (!res?.need_info) await recordOrWarn(draft.doc.docType,'validation_error',[validationEvent(draft.message)]);
+            setPendingParse({msgId,conversation:[...convo,{role:"assistant",content:parseReviewContext(draft,draft.message)}]});
+            setMsgs(m=>[...m,{id:msgId,role:"assistant",text:draft.message,parseResult:draft}]);
+          } else {
+            setPendingParse(null);
+            const prepared = normalizeReceiptForSave(alignUnitsWithMaster(draft.doc,products));
+            setDocStates(s=>({...s,[msgId]:{doc:prepared,saved:false,saving:false}}));
+            setMsgs(m=>[...m,{id:msgId,role:"assistant",text:draft.message,doc:prepared}]);
+          }
         }
         }
       } else {
@@ -507,21 +513,31 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
     setLoading(false);
   };
 
+  const refreshMasters = async () => {
+    try {
+      const [freshProducts,freshCustomers] = await Promise.all([db.getProducts(),db.getCustomers()]);
+      setProducts(freshProducts);
+      setCustomers(freshCustomers);
+    } catch { alert('書類は保存済みです。商品・取引先の再読み込みに失敗しました。'); }
+  };
+
   const handleEditSave = async (newDoc) => {
     const prepared = normalizeReceiptForSave(newDoc);
     try {
-      const result=await saveValidatedDocument(prepared,customers,products,doc=>doc.id ? db.updateDocument(doc.id,doc) : db.saveDocument(doc,user));
+      const result=await saveValidatedDocument(prepared,customers,products,doc=>doc.id ? db.updateDocument(doc.id,doc) : db.saveDocument(doc,user),{salesDraft:true});
       if(result.validationError){await recordOrWarn(prepared.docType,'validation_error',[validationEvent(result.validationError)]);alert(result.validationError);return;}
       if(result.issues){await recordOrWarn(prepared.docType,'validation_error',result.issues);alert('PCA出力のため、表示された項目を確認してください。');return;}
       const saved=result.saved;
+      if(!saved?.id)throw new Error("保存結果を確認できませんでした。履歴を確認してください。");
       if (saved.id) {
         await recordOrWarn(saved.docType,'saved',[{code:'saved',field:'document'}],saved.id);
         setHistory(h=>[saved,...h.filter(x=>x.id!==saved.id)]);
       }
       setDocStates(s=>({...s,[editTarget.msgId]:{ ...s[editTarget.msgId], doc:saved, saved:Boolean(saved.id), saving:false }}));
-      setMsgs(m=>m.map(msg=>msg.id===editTarget.msgId?{...msg,doc:saved,text:(saved.docType||"書類")+"を更新しました ✓"}:msg));
+      setMsgs(m=>m.map(msg=>msg.id===editTarget.msgId?{...msg,parseResult:null,doc:saved,text:(saved.docType||"書類")+"を保存しました ✓"}:msg));
       setEditTarget(null);
-      if(saved.id){try{setProducts(await db.getProducts());}catch{alert('書類は保存済みです。商品情報の再読み込みに失敗しました。画面を再読み込みしてください。');}}
+      if(pendingParse?.msgId===editTarget.msgId)setPendingParse(null);
+      await refreshMasters();
     } catch (e) { await recordOrWarn(prepared.docType,'save_error',[failureEvent(e)]);alert("編集保存エラー: " + e.message); }
   };
 
@@ -531,7 +547,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
     setDocStates(s=>({...s,[msgId]:{...s[msgId],saving:true}}));
     let saved;
     try {
-      const result=await saveValidatedDocument(doc,customers,products,d=>db.saveDocument(d,user));
+      const result=await saveValidatedDocument(doc,customers,products,d=>db.saveDocument(d,user),{salesDraft:true});
       if(result.validationError)throw new Error(result.validationError);
       if(result.issues)throw new Error(result.issues.map(x=>x.message).join('\n'));
       saved=result.saved;
@@ -540,7 +556,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
       setHistory(h=>[saved,...h.filter(x=>x.id!==saved.id)]);
       setMsgs(m=>m.map(x=>x.id===msgId?{...x,doc:saved,text:'保存しました ✓'}:x));
       await recordOrWarn(saved.docType,'saved',[{code:'saved',field:'document'}],saved.id);
-      try { setProducts(await db.getProducts()); } catch { alert('書類は保存済みです。商品情報の再読み込みに失敗しました。'); }
+      await refreshMasters();
     } catch(e) {
       await recordOrWarn(doc.docType,'save_error',[failureEvent(e)]);
       alert('保存エラー: '+e.message);
@@ -554,7 +570,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
       <button type="button" className="workspace-button is-primary" onClick={()=>setShowDirect(true)}>直接作成</button>
       <span style={{ fontSize:11, color:"#9ca3af", alignSelf:"center" }}>または下のチャットでAI作成</span>
     </div>
-    <div className="sales-thread" style={{ flex:1, overflowY:"auto", padding:"14px 18px", display:"flex", flexDirection:"column", gap:10 }}>
+    <div ref={threadRef} className="sales-thread" style={{ flex:1, overflowY:"auto", padding:"14px 18px", display:"flex", flexDirection:"column", gap:10 }}>
       {msgs.map((msg,i)=>{
         const isUser = msg.role==="user";
         const ds = msg.id ? docStates[msg.id] : null;
@@ -567,11 +583,12 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
             onPrint={()=>generateAndDownloadPDF(curDoc,co).catch(e=>alert('書類は保存済みですが、PDFを作成できませんでした: '+e.message))}
             saved={ds?.saved||false} saving={ds?.saving||false}
           />}
-          {msg.parseResult&&<ParseReviewCard result={msg.parseResult}/>}
+          {msg.parseResult&&<ParseReviewCard result={msg.parseResult}
+            onEdit={!loading&&pendingParse?.msgId===msg.id ? ()=>setEditTarget({msgId:msg.id,doc:msg.parseResult.doc}) : null}
+            onCancel={()=>{setPendingParse(null);setMsgs(m=>m.map(x=>x.id===msg.id?{...x,text:"作成を中止しました。",parseResult:null}:x));}}/>}
         </div>;
       })}
       {loading&&<WorkspaceNotice>書類の入力内容を確認中…</WorkspaceNotice>}
-      <div ref={bottomRef}/>
     </div>
     {msgs.length<=1&&<div className="sales-suggestions" style={{ padding:"0 18px 8px", display:"flex", gap:6, flexWrap:"wrap" }}>
       {SUGG.map((s,i)=><button key={i} onClick={()=>send(s)} style={{ padding:"5px 11px", background:"#f3f4f6", border:"1px solid #e5e7eb", borderRadius:16, fontSize:11, cursor:"pointer", color:"#374151", fontFamily:"inherit" }}>{s}</button>)}
@@ -588,7 +605,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
           style={{ padding:"9px 14px", background:N, color:"#fff", border:"none", borderRadius:8, cursor:"pointer", fontSize:13, fontFamily:"inherit", height:42, opacity:(!input.trim()||loading)?0.5:1 }}>送信 ↑</button>
       </div>
     </div>
-    {editTarget&&<DocEditModal doc={editTarget.doc} co={co} products={products} customers={customers} setProducts={setProducts} setCustomers={setCustomers} onClose={()=>setEditTarget(null)} onSave={handleEditSave}/>}
+    {editTarget&&<DocEditModal chatDraft={!editTarget.doc.id} doc={editTarget.doc} co={co} products={products} customers={customers} setProducts={setProducts} setCustomers={setCustomers} onClose={()=>setEditTarget(null)} onSave={handleEditSave}/>}
     {showDirect&&<DirectDocForm co={co} products={products} customers={customers} history={history} setHistory={setHistory} setProducts={setProducts} setCustomers={setCustomers} user={user} onClose={()=>setShowDirect(false)}/>}
   </div>;
 }
