@@ -7,7 +7,7 @@ function downloadCsv(name, content) { const a=document.createElement('a');const 
 export function OperationsView({db,products,documents,role,onDocumentsRefresh}) {
   const [inventory,setInventory]=useState({locations:[],lots:[],reservations:[]});
   const [payments,setPayments]=useState([]);
-  const [users,setUsers]=useState([]);
+
   const [locationId,setLocationId]=useState('');const [docId,setDocId]=useState('');const [lot,setLot]=useState({});
   const [paymentId,setPaymentId]=useState('');const [invoiceId,setInvoiceId]=useState('');const [allocation,setAllocation]=useState('');
   const [newPayment,setNewPayment]=useState({date:new Date().toLocaleDateString('sv-SE'),payer:'',amount:'',reference:''});
@@ -50,9 +50,7 @@ export function OperationsView({db,products,documents,role,onDocumentsRefresh}) 
   const exportPayments=()=>{const rows=[['入金日','振込人','入金額','摘要','請求書番号','取引先','割当額','未割当額']];for(const p of payments){const allocs=p.payment_allocations||[];if(!allocs.length)rows.push([p.payment_date,p.payer,p.amount,p.reference,'','','',p.amount]);for(const a of allocs)rows.push([p.payment_date,p.payer,p.amount,p.reference,a.documents?.doc_no||'',a.documents?.customer||'',a.amount,Number(p.amount)-totalAllocated(p)]);}const esc=v=>'"'+String(v??'').replaceAll('"','""')+'"';downloadCsv('入金照合一覧.csv',rows.map(r=>r.map(esc).join(',')).join('\r\n'));};
   const createLocation=()=>{const name=window.prompt('倉庫名');if(name)action("lots",()=>db.createInventoryLocation(name));};
   const createLot=()=>action("lots",async()=>{if(!lot.productId||!locationId)throw new Error('商品と倉庫を選択してください');await db.createInventoryLot({...lot,locationId});setLot({});});
-  const setRole=async(userId,next)=>{await action("users",()=>db.setUserRole(userId,next));try{setUsers(await db.listUsers());}catch(e){setMessage({section:"users",tone:"error",text:e.message});}};
-  const fetchUsers=()=>action("users",async()=>setUsers(await db.listUsers()));
-  const sections = [['reserve','予約・出庫'],['lots','ロット・入庫'],['payments','入金照合'],...(admin?[['users','ユーザー権限']]:[])];
+  const sections = [['reserve','予約・出庫'],['lots','ロット・入庫'],['payments','入金照合']];
   return <div className="operations-view">
     <nav className="operations-jump" aria-label="在庫・入金の作業メニュー">
       {sections.map(([id,label])=><a key={id} className="workspace-button" href={'#operations-'+id} onClick={event=>{
@@ -115,7 +113,7 @@ export function OperationsView({db,products,documents,role,onDocumentsRefresh}) 
       {!loading&&!readError&&!payments.length&&<p>登録された入金はありません。</p>}
       <div className="operations-form"><label className="operations-labeled"><span>入金</span><select aria-label="入金" className="workspace-input" value={paymentId} onChange={e=>setPaymentId(e.target.value)}><option value="">入金を選択</option>{payments.map(p=><option key={p.id} value={p.id}>{p.payment_date} · {p.payer} · ¥{Number(p.amount).toLocaleString()}（未割当 ¥{(Number(p.amount)-totalAllocated(p)).toLocaleString()}）</option>)}</select></label><label className="operations-labeled"><span>請求書</span><select className="workspace-input" aria-label="請求書" value={invoiceId} onChange={e=>setInvoiceId(e.target.value)}><option value="">請求書を選択</option>{documents.filter(d=>d.docType==='請求書'&&!d.voidedAt).map(d=><option key={d.id} value={d.id}>{d.docNo} · {d.customer} · ¥{Number(d.taxSummary?.total??d.amount??0).toLocaleString()}</option>)}</select></label><label className="operations-labeled"><span>割当額</span><input className="workspace-input" type="number" min="1" aria-label="割当額" placeholder="割当額" value={allocation} onChange={e=>setAllocation(e.target.value)}/></label><button className="workspace-button is-primary" disabled={busy||!paymentId||!invoiceId||!allocation} onClick={()=>action('payments',async()=>{await db.allocatePayment(paymentId,invoiceId,allocation);setAllocation('');await load();})}>手動で割当・照合</button></div>
     </section>
-    {admin&&<section id="operations-users" className="operations-section" tabIndex={-1}><h2>ユーザー権限</h2>{feedback('users')}<button className="workspace-button is-primary" onClick={fetchUsers}>ユーザー一覧</button>{users.map(u=><div key={u.user_id} style={{display:'flex',justifyContent:'space-between',padding:'7px 0',borderBottom:'1px solid #f1f5f9',fontSize:12}}><span>{u.email}</span><select className="workspace-input" value={u.role} onChange={e=>setRole(u.user_id,e.target.value)}><option value="employee">一般スタッフ</option><option value="admin">管理者</option></select></div>)}</section>}
+
     </div>
   </div>;
 }

@@ -154,6 +154,9 @@ const dbImpl = {
     const result=await workflow('adjust',{productId:id,change:Number(change),reason:String(reason).trim()});
     return Number(result.stock);
   },
+  async isLoginOwner() {
+    const {data,error}=await supabase.rpc('is_admin'); if(error)throw error; return data===true;
+  },
   async getUserRole() {
     const {data,error}=await supabase.rpc('current_user_role'); if(error)throw error; return data;
   },
@@ -251,7 +254,7 @@ const dbImpl = {
   },
 };
 
-const previewReads = new Set(['getDocuments','getCompany','getProducts','getCustomers','getInventory','getPayments','getUserRole']);
+const previewReads = new Set(['isLoginOwner','getDocuments','getCompany','getProducts','getCustomers','getInventory','getPayments','getUserRole']);
 export const db = new Proxy(dbImpl, { get(target,key,receiver) {
   const value=Reflect.get(target,key,receiver);
   if(typeof value!=='function')return value;

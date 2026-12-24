@@ -1,4 +1,5 @@
 import './mobile.css';
+import LoginApprovals from './components/LoginApprovals.jsx';
 import Stocktake from './components/Stocktake.jsx';
 import './design-system/tokens.css';
 import './design-system/primitives.css';
@@ -1545,7 +1546,7 @@ function LoginScreen({ onSignIn }) {
     <section className="workspace-login-box" aria-labelledby="login-title">
       <div className="workspace-login-brand"><span className="workspace-brand-mark" aria-hidden="true">大</span><strong>DAISHO</strong></div>
       <h1 id="login-title">業務書類システム</h1>
-      <p>Google Workspace アカウントでログインしてください。</p>
+      <p>Googleアカウントでログインしてください。初回はオーナーの承認が必要です。</p>
       {error&&<WorkspaceNotice tone="error">Googleでログインできませんでした。もう一度お試しください。</WorkspaceNotice>}
       <WorkspaceButton className="workspace-google-login" onClick={signIn} disabled={loading} aria-busy={loading}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/></svg>
@@ -1558,6 +1559,57 @@ function LoginScreen({ onSignIn }) {
 export default function App() {
   const [session, setSession] = useState(null);
   const [appLoading, setAppLoading] = useState(true);
+  useEffect(()=>{
+    supabase.auth.getSession().then(({ data:{ session }, error })=>{ if (error) console.error(error); setSession(session); setAppLoading(false); }).catch((error)=>{ console.error(error); setAppLoading(false); });
+    const { data:{ subscription } } = supabase.auth.onAuthStateChange((_e,s)=>{
+      if(!s)setEmployeePreview(null);
+      setSession(s);
+    });
+    return ()=>subscription.unsubscribe();
+  }, []);
+
+
+  if(appLoading)return <main className="workspace-theme workspace-login"><p role="status">読み込み中…</p></main>;
+  if(!session)return <LoginScreen onSignIn={signInWithGoogle}/>;
+  return <LoginGate session={session} key={session.user.id}/>;
+}
+
+function LoginGate({session}) {
+  const [access,setAccess]=useState(null);
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{
+    let active=true,checking=false;
+    async function check(){
+      if(checking)return;
+      checking=true;
+      try{
+        const role=await db.getUserRole();
+        const owner=role==='admin' && await db.isLoginOwner();
+        if(active)setAccess({role,owner});
+      }catch{if(active)setAccess({role:'error'});}
+      finally{checking=false;}
+    }
+    check();
+    const timer=setInterval(check,30000);
+    window.addEventListener('focus',check);
+    return ()=>{active=false;clearInterval(timer);window.removeEventListener('focus',check);};
+  },[retry,session.access_token]);
+  if(!access)return <main className="workspace-theme workspace-login"><p role="status">利用権限を確認中…</p></main>;
+  const {role,owner}=access;
+  if(role==='admin'||role==='employee')return <BusinessApp session={session} role={role} owner={owner} key={role}/>;
+  return <main className="workspace-theme workspace-login">
+    <section className="workspace-login-box">
+      <strong>DAISHO</strong>
+      <h1>{role==='pending'?'ログイン承認待ち':role==='blocked'?'利用停止中':'利用権限を確認できませんでした'}</h1>
+      <p style={{overflowWrap:'anywhere'}}>{session.user.email}</p>
+      <p>{role==='pending'?'オーナーの承認後に利用できます。承認状況は自動で更新されます。':role==='blocked'?'オーナーにお問い合わせください。':'接続を確認して再試行してください。'}</p>
+      <WorkspaceButton onClick={()=>setRetry(n=>n+1)}>承認状況を確認</WorkspaceButton>
+      <WorkspaceButton onClick={()=>supabase.auth.signOut()}>ログアウト</WorkspaceButton>
+    </section>
+  </main>;
+}
+
+function BusinessApp({session,role,owner}) {
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [companyState, setCompanyState] = useState(null);
@@ -1569,21 +1621,12 @@ export default function App() {
   const [masterTab,setMasterTab]=useState("customers");
   const [routeFilter,setRouteFilter]=useState("");
   const [loadError,setLoadError]=useState("");
-  const [role,setRole]=useState("employee");
+
   const [previewUser,setPreviewUser]=useState(null);
   const [previewUsers,setPreviewUsers]=useState(null);
   const [previewError,setPreviewError]=useState('');
   const [sideOpen, setSideOpen] = useState(window.innerWidth > 600);
   const userId = session?.user?.id;
-
-  useEffect(()=>{
-    supabase.auth.getSession().then(({ data:{ session }, error })=>{ if (error) console.error(error); setSession(session); setAppLoading(false); }).catch((error)=>{ console.error(error); setAppLoading(false); });
-    const { data:{ subscription } } = supabase.auth.onAuthStateChange((_e,s)=>{
-      if(!s) { setCompanyState(null); setHistoryLoading(true); }
-      setSession(s);
-    });
-    return ()=>subscription.unsubscribe();
-  }, []);
 
   useEffect(()=>{
     if (!userId) return;
@@ -1602,12 +1645,12 @@ export default function App() {
     setHistoryLoading(true);
     (async()=>{
       try {
-        const [docs, prods, custs, userRole] = await Promise.all([db.getDocuments(), db.getProducts(), db.getCustomers(), db.getUserRole()]);
+        const [docs, prods, custs] = await Promise.all([db.getDocuments(), db.getProducts(), db.getCustomers()]);
         if(!active)return;
         setHistory(docs||[]);
         setProducts(prods||[]);
         setCustomers(custs||[]);
-        setRole(userRole||"employee");
+
         setLoadError("");
       } catch(e) { if(active)setLoadError(e.message); }
       finally { if(active)setHistoryLoading(false); }
@@ -1645,8 +1688,6 @@ export default function App() {
 
   useEffect(()=>{ const h=()=>setSideOpen(window.innerWidth>600); window.addEventListener("resize",h); return()=>window.removeEventListener("resize",h); },[]);
 
-  if (appLoading) return <main className="workspace-theme workspace-login"><p role="status">読み込み中…</p></main>;
-  if (!session) return <LoginScreen onSignIn={signInWithGoogle}/>;
   if (companyState?.userId !== userId) return <main className="workspace-theme workspace-login"><p role="status">会社設定を読み込み中…</p></main>;
   if (companyState.error) return <main className="workspace-theme workspace-login">
     <div className="workspace-login-box">
@@ -1671,10 +1712,10 @@ export default function App() {
   const todayCount = (visibleHistory||[]).filter(h=>h.savedAt?.slice(0,10)===tod()).length;
   const tabs = [
     ["home","今日の業務"],["chat","販売"],["history","請求・発行履歴"],
-    ["products","在庫・商品"],...(effectiveRole==="admin"?[["stocktake","月末棚卸"]]:[]),["operations","在庫・入金連携"],["masters","マスター・設定"],
+    ["products","在庫・商品"],...(effectiveRole==="admin"?[["stocktake","月末棚卸"]]:[]),["operations","在庫・入金連携"],["masters","マスター・設定"],...(owner&&!previewUser?[["approvals","ログイン承認"]]:[]),
   ];
   const titles = {chat:"書類作成（AI・直接入力）",history:"請求・発行履歴",products:"商品マスター",
-    customers:"顧客マスター",settings:"設定",operations:"在庫・入金・権限"};
+    customers:"顧客マスター",settings:"設定",operations:"在庫・入金連携"};
   const activeTitle = titles[tab] || tabs.find(([id])=>id===tab)?.[1];
 
   return <div className="app-shell workspace-shell workspace-theme">
@@ -1759,6 +1800,7 @@ export default function App() {
         {tab==="chat"&&<ChatView key={previewUser?.user_id||'admin'} co={co} products={products} customers={customers} history={visibleHistory} setHistory={setHistory} setProducts={setProducts} setCustomers={setCustomers} user={user}/>}
         {tab==="history"&&<HistoryErrorBoundary key={(previewUser?.user_id||'admin')+(routeFilter||"active")} onHome={()=>setTab("home")}><HistoryView loading={historyLoading} loadError={loadError} initialStatus={routeFilter||"active"} history={visibleHistory} setHistory={setHistory} co={co} products={products} setProducts={setProducts} customers={customers} setCustomers={setCustomers} user={user} role={effectiveRole} previewMode={!!previewUser}/></HistoryErrorBoundary>}
         {tab==="operations"&&<OperationsView key={previewUser?.user_id||'admin'} db={db} products={products} documents={visibleHistory} role={effectiveRole} onDocumentsRefresh={async()=>setHistory(await db.getDocuments())}/>}
+        {tab==="approvals"&&owner&&!previewUser&&<LoginApprovals db={db} ownerId={userId}/>}
         {tab==="stocktake"&&effectiveRole==="admin"&&<Stocktake guard={stocktakeGuard} db={db} setProducts={setProducts}/>}
         {tab==="products"&&<ProductsView initialNegative={routeFilter==="negative"} products={products} setProducts={setProducts} user={user} role={effectiveRole}/>}
         {tab==="customers"&&<CustomersView customers={customers} setCustomers={setCustomers}/>}
