@@ -10,8 +10,8 @@ docs = [dict(id=str(i), doc_type=kind, doc_no=f'DOC-{i}', date='2026-12-12', cus
         for i,(kind,name,amount) in enumerate([('納品書','甲商店',108),('納品書','甲商店',108),
             ('請求書','甲商店',108),('請求書','乙商店',108),('領収書','乙商店',110),('領収書','乙商店',108)])]
 fixtures = dict(session={'user':{'id':'tester','email':'offline@example.invalid'}}, docs=docs,
-    products=[dict(id='p',name='トラフグ',origin='長崎',code='P-01',category='ふぐ類',stock=3,unit='kg',tax_rate=8),
-              dict(id='q',name='白子',origin='山口',code='P-02',category='ふぐ類',stock=0,unit='kg',tax_rate=8),
+    products=[dict(id='p',name='トラフグ',origin='長崎',code='P-01',category='ふぐ類',price=150,stock=3,unit='kg',tax_rate=8),
+              dict(id='q',name='白子',origin='山口',code='P-02',category='ふぐ類',pendingReview=True,stock=0,unit='kg',tax_rate=8),
               dict(id='r',name='蛤',origin='長崎',code='P-03',category='蛤',stock=-1,unit='kg',tax_rate=8)],
     customers=[dict(id='a',name='甲商店',code='001'),dict(id='b',name='乙商店',code='002'),dict(id='c',name='丙水産',tel='078-123-0000')])
 
@@ -22,6 +22,7 @@ with sync_playwright() as driver:
     page.on('pageerror',lambda error: errors.append(str(error)))
     page.on('dialog',lambda d: (errors.append(d.message),d.dismiss()))
     page.set_default_timeout(3500)
+    page.clock.set_fixed_time('2026-12-25T03:00:00Z')
     page.set_content('<body style="margin:0"><div id="root"></div></body>')
     page.evaluate('(d)=>{window.__fixtures=d;window.__requests=[]}',fixtures)
     page.add_style_tag(content=(out/'ui-test.css').read_text())
@@ -40,6 +41,60 @@ with sync_playwright() as driver:
     def actions():
         return page.evaluate('window.__requests.map(r=>r.p_action)')
     try:
+        nav('今日の業務')
+        page.locator('.home-priority').first.wait_for()
+        widths('.home-priorities')
+        def priority(label):
+            nav('今日の業務')
+            card=page.locator('.home-priority').filter(has_text=label)
+            assert card.locator('strong').inner_text().replace('\n','')=='1件'
+            card.click()
+        priority('商品登録要確認')
+        assert page.get_by_label('要確認商品のみ').is_checked()
+        assert page.locator('.product-table tbody tr').count()==1
+        priority('顧客コード未設定')
+        assert page.get_by_label('PCAコード未設定のみ').is_checked()
+        assert page.locator('.customer-table tbody tr').count()==1
+        priority('領収書 PCA要確認')
+        assert btn('DOC-4 から新規作成').is_visible()
+        assert page.locator('.quick-copy').count()==1
+        btn('全解除').click()
+        btn('詳細条件').click()
+        page.get_by_label('開始日',exact=True).fill('2026-12-12')
+        page.get_by_label('税込金額・下限').fill('109')
+        page.get_by_label('確認事項').select_option('mismatch')
+        assert page.locator('.quick-copy').count()==1
+        widths('.history-advanced')
+        page.screenshot(path=out/'advanced.png')
+        btn('全解除').click()
+        btn('詳細条件').click()
+        btn('DOC-0 から新規作成').click()
+        assert page.locator('.document-form-grid input[type=date]').first.input_value()=='2026-12-25'
+        assert page.get_by_label('明細 1 の単価').input_value()=='100'
+        btn('キャンセル').click()
+        nav('販売')
+        btn('直接作成').click()
+        page.locator('.document-form-grid select').nth(1).select_option('甲商店')
+        btn('明細 1 の品名を検索').click()
+        search=page.locator('[cmdk-input]')
+        search.press('ArrowDown')
+        assert page.locator('[cmdk-item][aria-selected=true]').count()==1
+        search.fill('存在しない商品')
+        search.press('Enter')
+        assert search.is_visible()
+        search.fill('白子')
+        search.fill('ﾄﾗふぐ Ｐ-０１')
+        assert '前回 ¥100 / kg' in page.locator('[cmdk-item]').inner_text()
+        widths('.sales-pick')
+        search.dispatch_event('keydown',{'key':'Enter','isComposing':True})
+        assert search.is_visible()
+        search.press('Enter')
+        page.wait_for_selector('[aria-label="明細 1 の数量"]:focus')
+        assert page.get_by_label('明細 1 の単価').input_value()=='150'
+        page.get_by_label('明細 1 の数量').fill('4')
+        page.get_by_text('在庫不足の可能性',exact=False).wait_for()
+        btn('キャンセル').click()
+        assert actions()==[]
         nav('在庫・商品')
         page.get_by_label('商品を検索').fill('ﾄﾗふぐ Ｐ-０１')
         assert page.locator('.product-table tbody tr').count()==1
@@ -109,6 +164,12 @@ with sync_playwright() as driver:
         assert actions()==['adjust','adjust','invoice','pdf','pdf']
         assert btn('PDFのみ再生成').count()==0
         assert page.evaluate('window.__fixtures.audit.map(e=>e.eventType)')==['saved']
+        btn('DOC-2 から新規作成').click()
+        btn('保存').click()
+        page.get_by_text('DEL-NEW',exact=True).first.wait_for()
+        assert actions()[-1]=='create' and actions().count('create')==1
+        saved=page.evaluate('window.__requests.at(-1).p_payload.doc')
+        assert 'repeatFrom' not in saved and not saved.get('id') and not saved.get('sourceIds') and saved['items'][0]['price']==100
         assert not errors, errors
         print('PASS',actions())
     except Exception:

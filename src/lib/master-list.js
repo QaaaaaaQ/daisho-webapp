@@ -45,10 +45,11 @@ export function sortMaster(rows, key, direction) {
   });
 }
 
-export function filterProducts(products, {query, filters, onlyNegative, showArchived}) {
+export function filterProducts(products, {query, filters, onlyNegative, showArchived, pendingOnly}) {
   const matches = masterSearch(query, ['name','code','origin','category','unit']);
   const entries = Object.entries(filters);
   return products.filter(p => (showArchived || !p.archivedAt || onlyNegative)
+    && (!pendingOnly || p.pendingReview)
     && (!onlyNegative || Number(p.stock) < 0)
     && entries.every(([key,value]) => String(p[key] ?? '') === value)
     && matches(p));
