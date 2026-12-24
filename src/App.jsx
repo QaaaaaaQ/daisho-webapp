@@ -21,7 +21,10 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { supabase, db, aiParse, aiChat, signInWithGoogle, autoRegisterAndStock, getStockLogs, receiveStock, setEmployeePreview, isEmployeePreview } from "./lib/supabase";
 import { generateAndDownloadPDF, calcTax } from "./lib/pdf";
 import { downloadDocumentsCSV } from "./lib/csv";
-import { getPcaReceiptIssues } from "./lib/pca-receipts.js";
+import { ProductPicker } from "./components/ProductPicker.jsx";
+import { HistoryFilters } from "./components/HistoryFilters.jsx";
+import { salesReferences, quantityByProduct, repeatDraft, documentIndex, noFilters, filterHistory } from "./lib/sales-workspace.js";
+import "./sales-workspace.css";
 import { PcaExportPreview } from "./components/PcaExportPreview.jsx";
 import { filterProducts, masterSearch, productMargin, sortMaster, toggleFilter } from "./lib/master-list.js";
 import { draftItem, localDate, validItems, validateDocument, documentTotal } from "./lib/domain";
@@ -94,7 +97,12 @@ function Modal({ title, onClose, children, maxW=560, tall, footer, editor=false 
   </div>;
 }
 
-function ItemsEditor({ editableName=false, items, products, onChange, docType="納品書" }) {
+function ItemsEditor({ editableName=false, items, products, onChange, docType="納品書", history, customers, customer, date, excludeId }) {
+  const [picking,setPicking]=useState(null);
+  const qtyInputs=useRef([]);
+  const requested=useMemo(()=>quantityByProduct(items,products),[items,products]);
+  const refs=useMemo(()=>salesReferences(history,customers,customer,date||tod(),excludeId),
+    [history,customers,customer,date,excludeId]);
   const [openLines,setOpenLines] = useState([]);
   const toggleLine = index=>setOpenLines(lines=>lines.includes(index)?lines.filter(line=>line!==index):[...lines,index]);
   const upd = (i, k, v) => {
@@ -118,6 +126,12 @@ function ItemsEditor({ editableName=false, items, products, onChange, docType="�
   };
   const tx = previewTax(items);
   return <div>
+    {picking!==null&&<ProductPicker products={products} customer={customer} refs={refs}
+      onDismiss={()=>setPicking(null)} onChoose={product=>{
+        fill(picking,product);
+        setPicking(null);
+        requestAnimationFrame(()=>{const input=qtyInputs.current[picking];input?.focus();input?.select();});
+      }}/>}
     {tx.error&&<p role="alert" style={{color:"#b91c1c",fontSize:12}}>{"\u6570\u91cf\u30fb\u91d1\u984d\u306e\u5165\u529b\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044"}</p>}
     <div className="items-scroll" role="region" aria-label="明細一覧" tabIndex={0}>
       <table className="items-table sales-items-table" style={{ width:"100%", borderCollapse:"separate", borderSpacing:0, fontSize:12, minWidth:1020 }}>
@@ -125,20 +139,30 @@ function ItemsEditor({ editableName=false, items, products, onChange, docType="�
           {["日付","品名","産地","ケース","入数","数量","単位","単価","金額","税率","税種",""].map((h,i)=><th key={i} style={{ padding:"7px 6px", fontWeight:400, whiteSpace:"nowrap",position:"sticky",top:0,zIndex:1,background:N }}>{h}</th>)}
         </tr></thead>
         <tbody>
-          {items.map((it,i)=><tr key={i} className={openLines.includes(i)?"is-expanded":undefined} style={{ borderBottom:"1px solid #f0f0f0" }}>
+          {items.map((it,i)=>{
+            const selected=itemProductSelection(it,products);
+            const product=products.find(p=>p.id===selected);
+            const previous=refs.get(it.productId)?.previous;
+            return <tr key={i} className={openLines.includes(i)?"is-expanded":undefined} style={{ borderBottom:"1px solid #f0f0f0" }}>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:110, fontSize:11, padding:"4px 5px" }} type="date" aria-label={`明細 ${i+1} の日付`} value={it.date||""} onChange={e=>upd(i,"date",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}>
-              <select style={{ ...SEL, width:210, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の品名`} value={itemProductSelection(it,products)} onChange={e=>{ const p=products.find(x=>x.id===e.target.value); if(p) fill(i,p); else if(e.target.value !== "__draft_name__") upd(i,"name",""); }}>
-                <option value="">品名選択</option>
-                {itemProductSelection(it,products)==="__draft_name__" && <option value="__draft_name__">{it.name}（商品要確認）</option>}
-                {products.filter(p=>!p.archivedAt||p.id===it.productId).map(p=><option key={p.id} value={p.id} disabled={Boolean(p.archivedAt)}>{[p.code,p.name,p.origin,p.archivedAt?'停用済み':''].filter(Boolean).join(" / ")}</option>)}
-              </select>
-              {editableName && (!it.name || itemProductSelection(it,products)==="__draft_name__") ? <input style={{...INP,marginTop:4}} aria-label={`明細 ${i+1} の新規品名`} placeholder="新しい品名" value={it.name||""} onChange={e=>upd(i,"name",e.target.value)}/> : it.name&&<span className="item-name-full">{it.name}</span>}
+              <div className="line-product">
+                <button type="button" aria-haspopup="dialog" className="workspace-button line-pick"
+                  aria-label={`明細 ${i+1} の品名を検索`} onClick={()=>setPicking(i)}>
+                  {product?[product.code,product.name,product.archivedAt?'停用済み':''].filter(Boolean).join(' / '):it.name?'商品要確認':'品名を検索'}
+                </button>
+                {it.name&&<button className="workspace-button" type="button" aria-label={`明細 ${i+1} の品名を解除`} onClick={()=>onChange(items.map((row,j)=>j===i?{...row,...draftItem(row.date,docType),productId:undefined,productCode:undefined}:row))}>×</button>}
+              </div>
+              {previous&&<span className="item-name-full">前回 ¥{previous.price.toLocaleString('ja-JP',{maximumFractionDigits:6})} / {previous.unit}（{previous.included?'税込':'税抜'}・{previous.day}）</span>}
+              {product?.stock!=null && product.unit && it.unit===product.unit && !excludeId &&
+                docType!=='見積書' && Number(it.qty)>0 && requested.get(it.productId)>Number(product.stock)+1e-9 &&
+                <span className="history-warning">在庫不足の可能性　現在庫 {product.stock} {product.unit}</span>}
+              {editableName && (!it.name || selected==="__draft_name__") ? <input style={{...INP,marginTop:4}} aria-label={`明細 ${i+1} の新規品名`} placeholder="新しい品名" value={it.name||""} onChange={e=>upd(i,"name",e.target.value)}/> : !product&&it.name&&<span className="item-name-full">{it.name}</span>}
             </td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:70, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の産地`} value={it.origin||""} onChange={e=>upd(i,"origin",e.target.value)} placeholder="韓国産"/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:55, fontSize:11, padding:"4px 5px" }} type="number" aria-label={`明細 ${i+1} のケース数`} value={it.caseCount||""} onChange={e=>upd(i,"caseCount",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:50, fontSize:11, padding:"4px 5px" }} type="number" aria-label={`明細 ${i+1} の入数`} value={it.qtyPerCase||""} onChange={e=>upd(i,"qtyPerCase",e.target.value)}/></td>
-            <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:60, fontSize:11, padding:"4px 5px" }} type="number" inputMode="decimal" aria-label={`明細 ${i+1} の数量`} value={it.qty||""} onChange={e=>upd(i,"qty",e.target.value)}/></td>
+            <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:60, fontSize:11, padding:"4px 5px" }} type="number" inputMode="decimal" ref={el=>{qtyInputs.current[i]=el;}} aria-label={`明細 ${i+1} の数量`} value={it.qty||""} onChange={e=>upd(i,"qty",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:55, fontSize:11, padding:"4px 5px" }} aria-label={`明細 ${i+1} の単位`} value={it.unit||""} onChange={e=>upd(i,"unit",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:72, fontSize:11, padding:"4px 5px" }} type="number" inputMode="decimal" aria-label={`明細 ${i+1} の単価`} value={it.price||""} onChange={e=>upd(i,"price",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:78, fontSize:11, padding:"4px 5px", background:"#f3f4f6" }} type="number" aria-label={`明細 ${i+1} の金額`} value={it.amount||""} readOnly title="数量×単価から自動計算"/></td>
@@ -162,7 +186,7 @@ function ItemsEditor({ editableName=false, items, products, onChange, docType="�
               </button>
               <span>{it.date||"日付未入力"} · {it.taxRate||8}% {it.taxIncluded?"内税":"外税"}</span>
             </td>
-          </tr>)}
+          </tr>})}
         </tbody>
       </table>
     </div>
@@ -285,14 +309,14 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
     </div>}
     <>
     <div style={{ fontWeight:500, fontSize:13, marginBottom:8, color:"#374151" }}>{f.docType==="領収書"?"内容明細":"品目"}</div>
-    <ItemsEditor items={f.items} products={products} docType={f.docType} onChange={items=>upd("items",items)}/>
+    <ItemsEditor history={history} customers={customers} customer={f.customer} date={f.date} items={f.items} products={products} docType={f.docType} onChange={items=>upd("items",items)}/>
     <PcaReadiness doc={f} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={(index,item)=>setF(x=>({...x,items:x.items.map((it,i)=>i===index?item:it)}))}/>
     </>
     <Field label="備考"><input style={{ ...INP, marginTop:10 }} value={f.note} onChange={e=>upd("note",e.target.value)} placeholder="任意"/></Field>
   </Modal>;
 }
 
-function DocEditModal({ chatDraft=false, doc, onClose, onSave, co, products, customers, setProducts, setCustomers }) {
+function DocEditModal({ chatDraft=false, history, doc, onClose, onSave, co, products, customers, setProducts, setCustomers }) {
   const [d, setD] = useState(()=>alignUnitsWithMaster({...doc,subject:displayInvoiceSubject(doc)},products||[]));
   const [saving,setSaving]=useState(false);
   const [formError,setFormError] = useState("");
@@ -316,12 +340,21 @@ function DocEditModal({ chatDraft=false, doc, onClose, onSave, co, products, cus
     saveLock.current=true;setSaving(true);
     try{await onSave(aligned);}finally{saveLock.current=false;setSaving(false);}
   };
-  return <Modal title={`${d.docType||"下書き"} 編集`} onClose={onClose} maxW={1400} tall editor footer={
+  const needsProduct=doc.repeatFrom && d.items.some(item=>{
+    if(!item.name && !item.productId)return false;
+    const selected=itemProductSelection(item,products);
+    return !products.some(p=>p.id===selected && !p.archivedAt);
+  });
+  return <Modal title={doc.repeatFrom?`${d.docType} 新規作成（未保存）`:`${d.docType||"下書き"} 編集`} onClose={onClose} maxW={1400} tall editor footer={
     <div className="sales-editor-actions">
       <button type="button" className="workspace-button" onClick={onClose}>キャンセル</button>
-      <button type="button" className="workspace-button is-primary" disabled={saving} onClick={submit}>{saving?"保存中…":"保存"}</button>
+      <button type="button" className="workspace-button is-primary" disabled={saving||!!needsProduct} onClick={submit}>{saving?"保存中…":"保存"}</button>
     </div>
   }>
+    {doc.repeatFrom&&<WorkspaceNotice tone={needsProduct?"warning":"info"}>
+      <span>コピー元 {doc.repeatFrom}　数量・単価・税区分・振込先を確認してください。{d.docType!=="見積書"&&"新規保存時に出庫対象となります。"}
+        {needsProduct&&"停用・未特定の商品を選び直してください。"}</span>
+    </WorkspaceNotice>}
     {formError&&<div className="sales-form-error" tabIndex={-1} ref={errorRef}><WorkspaceNotice tone="error">{formError}</WorkspaceNotice></div>}
     <div className="document-form-grid" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:12 }}>
       <Field label="書類種別"><select style={SEL} disabled={Boolean(d.id)} value={d.docType||""} onChange={e=>{const type=e.target.value;if(chatDraft)setD(x=>({...x,docType:type,stockManaged:undefined,inventoryMode:undefined}));else upd("docType",type);}}>{!d.docType&&<option value="">種類を選択</option>}<option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option></select></Field>
@@ -336,7 +369,7 @@ function DocEditModal({ chatDraft=false, doc, onClose, onSave, co, products, cus
     {displayInvoiceSubject(doc)!==(doc.subject||'')&&<p style={{fontSize:12,color:'#64748b'}}>重複した件名をまとめて表示しています。保存すると反映されます。</p>}
     <>
       <div style={{ fontWeight:500, fontSize:13, marginBottom:8 }}>{d.docType==="領収書"?"内容明細":"品目"}</div>
-      <ItemsEditor editableName={chatDraft} items={d.items||[]} products={products||[]} docType={d.docType} onChange={items=>upd("items",items)}/>
+      <ItemsEditor history={history} customers={customers} customer={d.customer} date={d.date} excludeId={d.id} editableName={chatDraft} items={d.items||[]} products={products||[]} docType={d.docType} onChange={items=>upd("items",items)}/>
       {checks ? <div role="status">{checks.notices.join(" ")}{checks.blocking.map((issue,i)=><div key={i}>{issue.message}</div>)}</div> : <PcaReadiness doc={d} customers={customers||[]} products={products||[]} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={(index,item)=>setD(x=>({...x,items:(x.items||[]).map((it,i)=>i===index?item:it)}))}/>}
     </>
     {d.docType==="領収書"&&<>
@@ -603,7 +636,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
           style={{ padding:"9px 14px", background:N, color:"#fff", border:"none", borderRadius:8, cursor:"pointer", fontSize:13, fontFamily:"inherit", height:42, opacity:(!input.trim()||loading)?0.5:1 }}>送信 ↑</button>
       </div>
     </div>
-    {editTarget&&<DocEditModal chatDraft={!editTarget.doc.id} doc={editTarget.doc} co={co} products={products} customers={customers} setProducts={setProducts} setCustomers={setCustomers} onClose={()=>setEditTarget(null)} onSave={handleEditSave}/>}
+    {editTarget&&<DocEditModal history={history} chatDraft={!editTarget.doc.id} doc={editTarget.doc} co={co} products={products} customers={customers} setProducts={setProducts} setCustomers={setCustomers} onClose={()=>setEditTarget(null)} onSave={handleEditSave}/>}
     {showDirect&&<DirectDocForm co={co} products={products} customers={customers} history={history} setHistory={setHistory} setProducts={setProducts} setCustomers={setCustomers} user={user} onClose={()=>setShowDirect(false)}/>}
   </div>;
 }
@@ -613,7 +646,9 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const [cashSourceBusy,setCashSourceBusy]=useState(false);
   const [batchBusy,setBatchBusy]=useState(false);
   const batchLock=useRef(false);
-  const [statusFilter,setStatusFilter]=useState(initialStatus);
+  const [statusFilter,setStatusFilter]=useState(initialStatus==="pca"||initialStatus==="taxReview"?"active":initialStatus);
+  const [advanced,setAdvanced]=useState(false);
+  const [extra,setExtra]=useState(()=>({...noFilters,issue:initialStatus==="pca"?"pca":initialStatus==="taxReview"?"review":""}));
   const [sel, setSel] = useState(null);
   const [q, setQ] = useState("");
   const [editTarget, setEditTarget] = useState(null);
@@ -639,7 +674,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const openDetail = doc=>{
     setDetailNotice(null);
     setSel(doc);
-    setTaxRates((doc.items||[]).map(item=>Number(item.taxRate)||0));
+    setTaxRates(viewFor(doc).items.map(item=>Number(item.taxRate)||0));
   };
   async function downloadDetailPdf() {
     if (pdfBusy) return;
@@ -660,19 +695,17 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
     if(!latest){setSel(null);return;}
     if(latest.updatedAt!==sel.updatedAt){setSel(latest);setTaxRates((latest.items||[]).map(i=>Number(i.taxRate)||0));}
   },[history,sel]);
-  const pcaReceiptIssues = useMemo(() => {
-    if (!pcaFromMonth || !pcaToMonth || pcaFromMonth > pcaToMonth) return new Map();
-    return new Map(getPcaReceiptIssues(history, products, pcaFromMonth, pcaToMonth)
-      .map(issue => [issue.documentId || issue.docNo, issue.message]));
-  }, [history, products, pcaFromMonth, pcaToMonth]);
-
-  const viewFor = doc => historyDocumentView(doc);
+  const index=useMemo(()=>documentIndex(history,products,pcaFromMonth,pcaToMonth),
+    [history,products,pcaFromMonth,pcaToMonth]);
+  const byDoc=useMemo(()=>new Map(index.map(row=>[row.doc,row])),[index]);
+  const staff=useMemo(()=>[...new Set(history.map(d=>d.savedBy||d.savedByEmail).filter(Boolean))].sort(),[history]);
+  const viewFor = doc => byDoc.get(doc)?.view || historyDocumentView(doc);
   const canBill = doc => isBillable(doc) && !viewFor(doc).issue;
   const excludedLegacyDocument = sel?.docNo === "DEL-9102950006";
   const selectedView = sel ? viewFor(sel) : null;
   const amountLabel = view => view.total == null ? "\u8981\u78ba\u8a8d" : fm(view.total) + "\u5186";
   const cashSources = role==='admin' && !previewMode && sel?.docType==='請求書' &&
-    sel.stockManaged===false && !sel.voidedAt && !selectedView.issue && sel.sourceIds?.length>1
+    sel.stockManaged===false && !sel.voidedAt && !selectedView.issue && Array.isArray(sel.sourceIds) && sel.sourceIds.length>1
     ? sel.sourceIds.map(id=>history.find(doc=>doc.id===id))
       .filter(source=>source?.convertedTo===sel.id && !source.voidedAt && !source.cashPaidRecordedAt)
     : [];
@@ -709,12 +742,8 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
     }
   }
 
-  const filt = (history||[]).filter(h=>
-    (statusFilter==="all"||(statusFilter==="active"&&!h.voidedAt&&!h.convertedTo)||(statusFilter==="billable"&&isBillable(h))||(statusFilter==="review"&&!h.voidedAt&&h.stockManaged==null))&&
-    (typeFilter==="全て"||h.docType===typeFilter)&&
-    (!customerFilter||h.customer===customerFilter)&&
-    (!q||h.customer?.includes(q)||h.docNo?.includes(q)||h.subject?.includes(q))
-  );
+  const filt = useMemo(()=>filterHistory(index,{status:statusFilter,type:typeFilter,customer:customerFilter,query:q,extra}),
+    [index,statusFilter,typeFilter,customerFilter,q,extra]);
   const totalToday = (history||[]).filter(h=>h.savedAt?.slice(0,10)===tod()).length;
   const checkedList = filt.filter(h=>checked[h.id] && canBill(h));
   const bulkDocs = filt.filter(h=>!h.voidedAt&&(h.docType==="請求書"||h.docType==="領収書"));
@@ -829,7 +858,8 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       } else {setEditTarget(asDraft(fromDoc,toType));setSel(null);}
     } catch(e){await recordOrWarn(toType,'save_error',[failureEvent(e)]);alert(e.message);}
   };
-  const copyDoc = src => {if(viewFor(src).issue){alert(viewFor(src).issue);return;}setEditTarget(asDraft(src));setSel(null);};
+  const copyDoc = src => {if(viewFor(src).issue){alert(viewFor(src).issue);return;}if(previewMode)return;
+    setEditTarget({...repeatDraft(src,tod()),repeatFrom:src.docNo||"過去の書類"});setSel(null);};
   const repairTax = async () => {
     try {
       const preview=taxCorrectionPreview(sel,taxRates);
@@ -853,26 +883,27 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const detailActions = sel && <div className="history-detail-actions">
     {(isBillable(sel)||(!sel.voidedAt&&!sel.convertedTo&&sel.docType==="見積書"))&&<button type="button" className="workspace-button" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"請求書")}>請求書に変換</button>}
     {!sel.voidedAt&&sel.docType==="見積書"&&<button type="button" className="workspace-button" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"納品書")}>納品書に変換</button>}
-    <button type="button" className="workspace-button" disabled={Boolean(selectedView.issue)} onClick={()=>copyDoc(sel)}>コピー作成（当日）</button>
+    <button type="button" className="workspace-button" disabled={previewMode||Boolean(selectedView.issue)} onClick={()=>copyDoc(sel)}>コピー作成（当日）</button>
     <button type="button" className="workspace-button is-danger" disabled={Boolean(sel.voidedAt||sel.convertedTo)} onClick={()=>{setVoidTarget(sel);setSel(null);}}>取消</button>
     <button type="button" className="workspace-button" disabled={Boolean(sel.voidedAt||sel.convertedTo||selectedView.issue)} onClick={()=>{setEditTarget(sel);setSel(null);}}>編集</button>
     <button type="button" className="workspace-button is-primary" disabled={pdfBusy||Boolean(sel.voidedAt||selectedView.issue)} onClick={downloadDetailPdf}>{pdfBusy?"PDF作成中…":"PDFを出力"}</button>
   </div>;
 
+  const extraCount=Object.values(extra).filter(Boolean).length;
   const filterCount = Number(Boolean(customerFilter)) + Number(typeFilter!=="全て") + Number(statusFilter!=="active");
   const reviewCount = filt.filter(doc=>viewFor(doc).issue).length;
   const resetFilters = ()=>{
-    setQ("");setCustomerFilter("");setTypeFilter("全て");setStatusFilter("active");clearCheck();
+    setQ("");setCustomerFilter("");setTypeFilter("全て");setStatusFilter("active");setExtra(noFilters);clearCheck();
   };
 
   return <div className="history-workspace">
     <section className="history-list" aria-label="書類一覧" aria-busy={loading}>
       <div className="history-toolbar">
         <input className="workspace-input history-search" type="search" aria-label="書類を検索"
-          placeholder="取引先・書類番号・件名で検索" value={q}
+          placeholder="取引先・書類番号・品名・件名" value={q}
           onChange={e=>{setQ(e.target.value);clearCheck();}}/>
         <button type="button" className="workspace-button history-filter-toggle" aria-expanded={filterOpen}
-          aria-controls="history-filter-fields" onClick={()=>setFilterOpen(open=>!open)}>
+          aria-controls="history-filter-fields" onClick={()=>{setFilterOpen(open=>!open);setAdvanced(false);}}>
           <WorkspaceIcon name="filter"/>絞り込み{filterCount>0&&<span className="workspace-count">{filterCount}</span>}
         </button>
         <div id="history-filter-fields" className={`history-filters${filterOpen?' is-open':''}`}>
@@ -887,18 +918,30 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           <select aria-label="状態" className="workspace-input" value={statusFilter}
             onChange={e=>{setStatusFilter(e.target.value);clearCheck();}}>
             <option value="active">有効な書類</option><option value="billable">未請求の納品書</option>
-            <option value="review">在庫要確認</option><option value="all">取消・変換済みを含む</option>
+            <option value="review">在庫要確認</option>
+            <option value="voided">取消済みのみ</option><option value="converted">変換済みのみ</option>
+            <option value="all">取消・変換済みを含む</option>
           </select>
         </div>
       </div>
+      {advanced&&<HistoryFilters extra={extra} staff={staff} fromMonth={pcaFromMonth} toMonth={pcaToMonth}
+        onChange={value=>{setExtra(value);clearCheck();}}/>}
       <div className="history-actions">
-        <span className="history-result-count">{filt.length}件表示 <span>／ 本日{totalToday}件</span></span>
+        <WorkspaceButton aria-expanded={advanced} aria-controls="history-advanced"
+          onClick={()=>{setAdvanced(!advanced);setFilterOpen(false);setExportOpen(false);}}>
+          詳細条件{extraCount>0&&` (${extraCount})`}
+        </WorkspaceButton>
+        {(extraCount>0||filterCount>0||q)&&<WorkspaceButton onClick={resetFilters}>全解除</WorkspaceButton>}
+        <span className="history-result-count">{filt.length}件表示
+          {extra.issue&&<strong className="issue-filter">{extra.issue==="review"?"税区分・金額要確認":
+            (extra.issue==="pca"?"領収書 PCA要確認":"領収金額不一致")+" "+pcaFromMonth+(pcaFromMonth===pcaToMonth?"":" ～ "+pcaToMonth)}</strong>}
+          <span>／ 本日{totalToday}件</span></span>
         <button type="button" className="workspace-button" aria-pressed={batchMode} disabled={previewMode||batchBusy||!!batchResult?.history}
           onClick={()=>{setBatchMode(mode=>!mode);clearCheck();}}>
           <WorkspaceIcon name="check"/>{batchMode?"選択を終了":"複数選択"}
         </button>
         <button type="button" className="workspace-button" aria-expanded={exportOpen} aria-controls="history-export"
-          onClick={()=>setExportOpen(open=>!open)}>
+          onClick={()=>{setExportOpen(open=>!open);setAdvanced(false);}}>
           <WorkspaceIcon name="download"/>出力
         </button>
       </div>
@@ -913,9 +956,9 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
         <div className="history-export-section">
           <strong>PCA仕訳（指定期間・読込済みの全取引先）</strong>
           <div className="history-export-period">
-            <input aria-label="PCA売上出力の開始月" className="workspace-input" type="month" value={pcaFromMonth} onChange={e=>setPcaFromMonth(e.target.value)}/>
+            <input aria-label="PCA売上出力の開始月" className="workspace-input" type="month" value={pcaFromMonth} onChange={e=>{setPcaFromMonth(e.target.value);clearCheck();}}/>
             <span>〜</span>
-            <input aria-label="PCA売上出力の終了月" className="workspace-input" type="month" value={pcaToMonth} onChange={e=>setPcaToMonth(e.target.value)}/>
+            <input aria-label="PCA売上出力の終了月" className="workspace-input" type="month" value={pcaToMonth} onChange={e=>{setPcaToMonth(e.target.value);clearCheck();}}/>
           </div>
           <p>一覧の絞り込みは反映されません。請求書は明細日付、領収書は書類日付が対象です。</p>
           {previewMode ? <p>スタッフ画面の確認中は出力できません。</p>
@@ -961,7 +1004,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           ? <div className="history-empty">
               <strong>{loadError?"発行履歴を取得できませんでした":history.length?"条件に一致する書類がありません":"書類はまだありません"}</strong>
               {loadError?<button type="button" className="workspace-button" onClick={()=>window.location.reload()}>再読み込み</button>
-                : history.length>0&&(q || filterCount>0)&&<button type="button" className="workspace-button" onClick={resetFilters}>検索・絞り込みを解除</button>}
+                : history.length>0&&(q || filterCount>0 || extraCount>0)&&<button type="button" className="workspace-button" onClick={resetFilters}>検索・絞り込みを解除</button>}
             </div>
           : <table className="history-table" aria-label="発行履歴">
             <thead><tr>{batchMode&&<th scope="col" className="history-select-cell">選択</th>}
@@ -970,7 +1013,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
             </tr></thead>
             <tbody>{filt.map(doc=>{
               const view = viewFor(doc);
-              const pcaIssue = doc.docType==="領収書" && pcaReceiptIssues.get(doc.id || doc.docNo);
+              const pcaIssue = byDoc.get(doc)?.pca;
               return <tr key={doc.id} className={checked[doc.id]||sel?.id===doc.id?'is-selected':undefined}
                 onClick={batchMode?undefined:()=>openDetail(doc)}>
                 {batchMode&&<td className="history-select-cell"><input type="checkbox" checked={Boolean(checked[doc.id])}
@@ -985,6 +1028,9 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
                   <div className="history-meta"><span>{doc.docNo}</span><span className="history-date-mobile">{doc.date}</span>
                     {doc.subject&&<span>{displayInvoiceSubject(doc)}</span>}</div>
                   <div className="history-status-mobile">{documentStatus(doc)}</div>
+                  {!batchMode&&!previewMode&&!doc.voidedAt&&!view.issue&&
+                    <button type="button" className="quick-copy" aria-label={`${doc.docNo} から新規作成`}
+                      onClick={e=>{e.stopPropagation();copyDoc(doc);}}>コピー作成</button>}
                   {pcaIssue&&<div className="history-warning">PCA未出力：{pcaIssue}</div>}
                 </td>
                 <td className="history-date-cell">{doc.date}</td>
@@ -1025,7 +1071,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
         {selectedView.issue&&selectedView.total!=null&&<span className="history-warning">保存額（参考）</span>}</div>
       {[["書類番号",sel.docNo],["日付",sel.date],["入金期日",sel.dueDate],["件名",displayInvoiceSubject(sel)],["作成者",sel.savedBy]].map(([l,v])=>v?<div key={l} style={{ display:"flex", gap:8, padding:"5px 0", borderBottom:"1px solid #f3f4f6", fontSize:13 }}><span style={{ color:"#6b7280", minWidth:80 }}>{l}</span><span>{v}</span></div>:null)}
       <p className="history-detail-status">{documentStatus(sel)}{sel.voidReason ? ' / '+sel.voidReason : ''}</p>
-      {sel.sourceIds?.length>0&&<p style={{fontSize:12}}>{'\u5143\u306e\u7d0d\u54c1\u66f8: '}{sel.sourceIds.map(id=>history.find(d=>d.id===id)?.docNo||id).join(', ')}</p>}
+      {Array.isArray(sel.sourceIds)&&sel.sourceIds.length>0&&<p style={{fontSize:12}}>{'\u5143\u306e\u7d0d\u54c1\u66f8: '}{sel.sourceIds.map(id=>history.find(d=>d.id===id)?.docNo||id).join(', ')}</p>}
       {cashSources.length>0&&<details style={{fontSize:13,marginBottom:10}}>
         <summary style={{cursor:'pointer'}}>現金受領済みの納品書を請求対象から外す</summary>
         {cashSources.map(source=><div key={source.id} style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,padding:'5px 0'}}>
@@ -1056,11 +1102,12 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       {isBillable(sel)&&<PcaReadiness doc={{...sel,docType:'請求書',date:tod()}} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={()=>{}}/>}
     </DetailPanel>}
     {voidTarget&&<VoidDocumentModal doc={voidTarget} onClose={()=>setVoidTarget(null)} onSubmit={async(reason,reverse)=>{await db.voidDocument(voidTarget.id,reason,reverse);setHistory(await db.getDocuments());setProducts(await db.getProducts());}}/>}
-    {editTarget&&<DocEditModal doc={editTarget} co={co} products={products||[]} customers={customers} setProducts={setProducts} setCustomers={setCustomers} onClose={()=>setEditTarget(null)} onSave={async(nd)=>{
+    {editTarget&&<DocEditModal history={history} doc={editTarget} co={co} products={products||[]} customers={customers} setProducts={setProducts} setCustomers={setCustomers} onClose={()=>setEditTarget(null)} onSave={async(nd)=>{
       const receiptItems = validItems(nd.items);
       const validationError = validateDocument({ ...nd, items: receiptItems });
       if (validationError) { alert(validationError); return; }
-      const normalized = normalizeReceiptForSave({ ...nd, items:receiptItems });
+      const {repeatFrom,...documentFields}=nd;
+      const normalized = normalizeReceiptForSave({ ...documentFields, items:receiptItems });
       try {
         const added=editTarget.id && editTarget.docType==='請求書' && editTarget.sourceIds?.length
           ? unrecordedShipmentIndexes(editTarget.items,normalized.items) : [];
@@ -1095,7 +1142,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   </div>;
 }
 
-function ProductsView({ products, setProducts, user, role, initialNegative=false }) {
+function ProductsView({ products, setProducts, user, role, initialNegative=false, initialPending=false }) {
   const [m, setM] = useState(null);
   const [f, setF] = useState({});
   const [logs, setLogs] = useState([]);
@@ -1103,6 +1150,7 @@ function ProductsView({ products, setProducts, user, role, initialNegative=false
   const [deletedHistory,setDeletedHistory]=useState([]);
   const [logProduct, setLogProduct] = useState(null);
   const [onlyNegative,setOnlyNegative]=useState(initialNegative);
+  const [pendingOnly,setPendingOnly]=useState(initialPending);
   const [sortKey, setSortKey] = useState("code");
   const [sortDir, setSortDir] = useState(1);
   const [query,setQuery]=useState('');
@@ -1133,8 +1181,8 @@ function ProductsView({ products, setProducts, user, role, initialNegative=false
     </td>;
   };
   const sort = (key) => { if(sortKey===key) setSortDir(d=>-d); else { setSortKey(key); setSortDir(1); } };
-  const filtered = useMemo(()=>filterProducts(products,{query,filters,onlyNegative,showArchived}),
-    [products,query,filters,onlyNegative,showArchived]);
+  const filtered = useMemo(()=>filterProducts(products,{query,filters,onlyNegative,showArchived,pendingOnly}),
+    [products,query,filters,onlyNegative,showArchived,pendingOnly]);
   const sorted = useMemo(()=>sortMaster(filtered,sortKey,sortDir),[filtered,sortKey,sortDir]);
   const open = (p) => { setF(p||{ name:"", code:"", category:"", origin:"", unit:"kg", price:"", purchasePrice:"", taxRate:8, caseQty:"", qtyPerCase:"", stock:0, note:"" }); setM("edit"); };
   const openLogs = async p => {
@@ -1247,10 +1295,11 @@ function ProductsView({ products, setProducts, user, role, initialNegative=false
     <div className="master-filter-row">
       <label><input type="checkbox" checked={onlyNegative} onChange={e=>setOnlyNegative(e.target.checked)}/>マイナス在庫のみ</label>
       <label><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/>停用商品を表示</label>
+      {role==='admin'&&<label><input type="checkbox" checked={pendingOnly} onChange={e=>setPendingOnly(e.target.checked)}/>要確認商品のみ</label>}
       {Object.entries(filters).map(([key,value])=><WorkspaceButton className="master-chip" key={key}
         onClick={()=>selectCell(key,value)}>{columnLabel(key)}　{value||"未設定"} ×</WorkspaceButton>)}
-      {(query||onlyNegative||showArchived||Object.keys(filters).length>0)&&<WorkspaceButton
-        onClick={()=>{setQuery("");setFilters({});setOnlyNegative(false);setShowArchived(false);}}>すべて解除</WorkspaceButton>}
+      {(query||onlyNegative||showArchived||pendingOnly||Object.keys(filters).length>0)&&<WorkspaceButton
+        onClick={()=>{setQuery("");setFilters({});setOnlyNegative(false);setShowArchived(false);setPendingOnly(false);}}>すべて解除</WorkspaceButton>}
     </div>
     {products.some(p=>p.archivedAt&&Number(p.stock)!==0)&&<WorkspaceNotice tone="warning">停用商品にも在庫が残っています。「停用商品を表示」で確認してください。</WorkspaceNotice>}
     {products.some(p=>p.pendingReview)&&<WorkspaceNotice tone="warning">自動登録された商品 {products.filter(p=>p.pendingReview).length} 件は管理者の確認が必要です。</WorkspaceNotice>}
@@ -1370,9 +1419,9 @@ function ProductsView({ products, setProducts, user, role, initialNegative=false
   </section>;
 }
 
-function CustomersView({ customers, setCustomers }) {
+function CustomersView({ customers, setCustomers, initialMissing=false }) {
   const [query,setQuery]=useState("");
-  const [missingCode,setMissingCode]=useState(false);
+  const [missingCode,setMissingCode]=useState(initialMissing);
   const [order,setOrder]=useState({key:null,direction:1});
   const customerColumns=[["code","コード"],["name","顧客名"],["addr","住所"],["contact","担当者"],["tel","電話"]];
   const sort=key=>setOrder(prev=>({key,direction:key&&prev.key===key?-prev.direction:1}));
@@ -1819,7 +1868,7 @@ function BusinessApp({session,role,owner}) {
       {loadError&&<WorkspaceNotice tone="error"><span>データを取得できませんでした。 {loadError}</span><WorkspaceButton className="workspace-reload" onClick={()=>window.location.reload()}>再読み込み</WorkspaceButton></WorkspaceNotice>}
       {!companyState.company&&<WorkspaceNotice tone="warning">会社情報が未登録です。管理者が「マスター・設定 → 会社・設定」で登録してください。</WorkspaceNotice>}
       <div className="workspace-content">
-        {tab==="home"&&<HomeDashboard history={visibleHistory} products={products} loading={historyLoading} loadError={loadError} onNavigate={(tab,filter="")=>{setRouteFilter(filter);setTab(tab);}}/>}
+        {tab==="home"&&<HomeDashboard customers={customers} role={effectiveRole} history={visibleHistory} products={products} loading={historyLoading} loadError={loadError} onNavigate={(tab,filter="")=>{if(tab==="masters")setMasterTab("customers");setRouteFilter(filter);setTab(tab);}}/>}
         {tab==="masters"&&<div className="workspace-master-page">
           <nav aria-label="マスター・設定メニュー" className="workspace-master-nav">
             <WorkspaceButton aria-pressed={masterTab==='customers'} onClick={()=>setMasterTab('customers')}>顧客マスター</WorkspaceButton>
@@ -1829,7 +1878,7 @@ function BusinessApp({session,role,owner}) {
             </>}
           </nav>
           <div className="workspace-master-content">
-            {masterTab==='customers'?<CustomersView customers={customers} setCustomers={setCustomers}/>
+            {masterTab==='customers'?<CustomersView key={routeFilter} initialMissing={routeFilter==="missingCode"} customers={customers} setCustomers={setCustomers}/>
               :effectiveRole==='admin'?(masterTab==='events'?<InputEventsPanel db={db}/>:<SettingsView co={co} setCo={setCo}/>)
               :<WorkspaceNotice tone="warning">管理者権限が必要です。</WorkspaceNotice>}
           </div>
@@ -1841,7 +1890,7 @@ function BusinessApp({session,role,owner}) {
         {tab==="operations"&&<OperationsView key={previewUser?.user_id||'admin'} db={db} products={products} documents={visibleHistory} role={effectiveRole} onDocumentsRefresh={async()=>setHistory(await db.getDocuments())}/>}
         {tab==="approvals"&&owner&&!previewUser&&<LoginApprovals db={db} ownerId={userId}/>}
         {tab==="stocktake"&&effectiveRole==="admin"&&<Stocktake guard={stocktakeGuard} db={db} setProducts={setProducts}/>}
-        {tab==="products"&&<ProductsView initialNegative={routeFilter==="negative"} products={products} setProducts={setProducts} user={user} role={effectiveRole}/>}
+        {tab==="products"&&<ProductsView key={routeFilter} initialPending={routeFilter==="pending"} initialNegative={routeFilter==="negative"} products={products} setProducts={setProducts} user={user} role={effectiveRole}/>}
         {tab==="customers"&&<CustomersView customers={customers} setCustomers={setCustomers}/>}
         {tab==="settings"&&<SettingsView co={co} setCo={setCo}/>}
       </div>

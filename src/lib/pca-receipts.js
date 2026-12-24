@@ -103,7 +103,7 @@ export function pcaReceiptsToCSV(documents, products, fromMonth, toMonth) {
   };
 }
 
-export function getPcaReceiptIssues(documents, products, fromMonth, toMonth) {
+export function getPcaReceiptIssues(documents, products, fromMonth, toMonth, {includeKind=false}={}) {
   const issues = [];
   (documents || []).forEach(doc => {
     if (doc?.docType !== '領収書' || doc.voidedAt) return;
@@ -112,6 +112,7 @@ export function getPcaReceiptIssues(documents, products, fromMonth, toMonth) {
       const mismatch = result.amountMismatchDocuments[0];
       if (mismatch) {
         issues.push({
+          ...(includeKind?{kind:'mismatch'}:{}),
           documentId: doc.id,
           docNo: doc.docNo || '',
           message: `領収金額 ¥${mismatch.receiptAmount.toLocaleString('ja-JP')} / 明細合計 ¥${mismatch.detailTotal.toLocaleString('ja-JP')}`,

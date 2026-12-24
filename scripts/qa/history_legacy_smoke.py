@@ -1,5 +1,5 @@
 """Exercise the real React history page offline, with synthetic legacy records."""
-import copy, json, re, sys
+import json, os, re, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,16 +21,17 @@ fixtures = {'session':{'user':{'id':uid,'email':'test@example.invalid','user_met
             'docs':[legacy,healthy], 'products':[]}
 errors=[]
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path=p.chromium.executable_path,headless=True,args=['--no-sandbox'])
+    browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH',p.chromium.executable_path),headless=True,args=['--no-sandbox'])
     context=browser.new_context(viewport={'width':1365,'height':900})
     page=context.new_page();page.set_default_timeout(7000)
     page.on('pageerror', lambda e:errors.append(str(e)))
     page.route('**/*', lambda route:route.abort())
     page.set_content('<html><body style="margin:0"><div id="root"></div></body></html>')
     page.evaluate('(d)=>{window.__fixtures=d;window.__requests=[]}',fixtures)
+    page.add_style_tag(content=(OUT/'ui-test.css').read_text(encoding='utf-8'))
     page.add_script_tag(content=(OUT/'ui-test.js').read_text(encoding='utf-8'))
     page.get_by_role('heading',name='\u4eca\u65e5\u306e\u696d\u52d9',exact=True).last.wait_for()
-    page.get_by_role('button',name=re.compile(HISTORY)).click()
+    page.locator('nav').get_by_role('button',name=HISTORY,exact=True).click()
     if '--expect-crash' in sys.argv:
         page.wait_for_timeout(300)
         assert any('Unsupported tax rate' in e for e in errors),errors
@@ -44,17 +45,18 @@ with sync_playwright() as p:
         page.get_by_text('DEL-LEGACY-0',exact=False).first.click()
         assert page.get_by_text('68,000\u5186',exact=True).is_visible()
         assert page.get_by_text('15,000\u5186',exact=True).is_visible()
-        assert page.get_by_role('button',name=re.compile('PDF')).last.is_disabled()
+        assert page.get_by_role('button',name='PDFを出力',exact=True).is_disabled()
+        assert page.get_by_role('button',name='コピー作成（当日）',exact=True).is_disabled()
         assert page.get_by_role('button',name=re.compile('\u7de8\u96c6')).last.is_disabled()
         page.screenshot(path=str(OUT/'history-legacy-detail.png'),full_page=True)
-        page.get_by_role('button',name='\u00d7',exact=True).last.click()
-        search=page.get_by_placeholder('\u53d6\u5f15\u5148\u30fb\u66f8\u985e\u756a\u53f7\u3067\u691c\u7d22...')
+        page.get_by_role('button',name='書類詳細を閉じる',exact=True).last.click()
+        search=page.get_by_label('書類を検索',exact=True)
         search.fill('Healthy')
         assert page.get_by_text('DEL-LEGACY-0',exact=False).count()==0
         assert page.get_by_text('DEL-HEALTHY-8',exact=False).first.is_visible()
         search.fill('')
         page.get_by_role('button',name=re.compile('\u8907\u6570\u9078\u629e')).click()
-        checks=page.locator('input[type=checkbox]')
+        checks=page.locator('.history-table input[type=checkbox]')
         assert checks.count()==2
         assert checks.nth(0).is_disabled()
         assert checks.nth(1).is_enabled()

@@ -1,23 +1,33 @@
-import {useState, useRef} from 'react';
+import {documentIndex} from '../lib/sales-workspace.js';
+import {localDate} from '../lib/domain.js';
+import {useState, useRef, useMemo} from 'react';
 import {isBillable, documentStatus} from '../lib/workflow-client.js';
 import { WorkspaceBadge, WorkspaceButton, WorkspaceEmpty, WorkspaceIcon, WorkspaceSection } from '../design-system/components.jsx';
 
 const button={padding:'10px 14px',border:'1px solid #cbd5e1',borderRadius:8,background:'#fff',cursor:'pointer',font:'inherit'};
 
-export function HomeDashboard({ history = [], products = [], onNavigate, loading, loadError }) {
-  const active = history.filter(doc=>!doc.voidedAt&&!doc.convertedTo);
+export function HomeDashboard({ history = [], products = [], customers = [], role, onNavigate, loading, loadError }) {
+  const active = useMemo(()=>history.filter(doc=>!doc.voidedAt&&!doc.convertedTo),[history]);
+  const month=localDate().slice(0,7);
+  const checks=useMemo(()=>documentIndex(active,products,month,month),[active,products,month]);
   const priorities = [
     { label:'未請求の納品書', total:active.filter(isBillable).length, tab:'history', filter:'billable', icon:'history' },
     { label:'マイナス在庫', total:products.filter(p=>Number(p.stock)<0).length, tab:'products', filter:'negative', icon:'products' },
     { label:'在庫状態要確認', total:active.filter(doc=>doc.stockManaged==null).length, tab:'history', filter:'review', icon:'check' },
   ];
+  priorities.push({label:'税区分・金額要確認',total:checks.filter(row=>row.view.issue).length,tab:'history',filter:'taxReview',icon:'history'});
+  if(role==='admin')priorities.push(
+    {label:'領収書 PCA要確認（今月）',total:checks.filter(row=>row.pca).length,tab:'history',filter:'pca',icon:'download'},
+    {label:'商品登録要確認',total:products.filter(p=>!p.archivedAt&&p.pendingReview).length,tab:'products',filter:'pending',icon:'products'},
+    {label:'顧客コード未設定',total:customers.filter(c=>!String(c.code??'').trim()).length,tab:'masters',filter:'missingCode',icon:'masters'},
+  );
   const date = new Intl.DateTimeFormat('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'short'}).format(new Date());
 
   return <section className="workspace-page home-workspace" aria-label="今日の業務" aria-busy={loading}>
     <WorkspaceSection title="確認すること" actions={<time className="home-workspace-date">{date}</time>}>
       <ul className="home-priorities">
         {priorities.map(priority=><li key={priority.filter}>
-          <button type="button" className="home-priority" onClick={()=>onNavigate(priority.tab,priority.filter)}>
+          <button type="button" className="home-priority" disabled={loading||!!loadError} onClick={()=>onNavigate(priority.tab,priority.filter)}>
             <WorkspaceIcon name={priority.icon}/>
             <span>{priority.label}</span>
             <strong>{loading||loadError?'—':priority.total}<span>件</span></strong>
