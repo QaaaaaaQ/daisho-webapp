@@ -440,10 +440,13 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
   const [editTarget, setEditTarget] = useState(null);
   const [showDirect, setShowDirect] = useState(false);
   const [pendingParse, setPendingParse] = useState(null); // 書類作成の質問ループ中の会話履歴
-  const bottomRef = useRef(null);
+  const threadRef = useRef(null);
   const quickSaveLocks = useRef(new Set());
   const SUGG = ["5/5 サンプル商店 真河豚ドレス30×1,700円 税込 納品書","4月分 サンプル水産 さざえ請求書","サンプル食堂 まふぐ刺身6パック×6,600円 納品書"];
-  useEffect(()=>{ bottomRef.current?.scrollIntoView({ behavior:"smooth" }); }, [msgs, loading]);
+  useEffect(()=>{
+    const thread = threadRef.current;
+    if(thread) thread.scrollTop = thread.scrollHeight;
+  }, [msgs, loading]);
 
   const send = async (text) => {
     if (!text.trim() || loading) return;
@@ -567,7 +570,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
       <button type="button" className="workspace-button is-primary" onClick={()=>setShowDirect(true)}>直接作成</button>
       <span style={{ fontSize:11, color:"#9ca3af", alignSelf:"center" }}>または下のチャットでAI作成</span>
     </div>
-    <div className="sales-thread" style={{ flex:1, overflowY:"auto", padding:"14px 18px", display:"flex", flexDirection:"column", gap:10 }}>
+    <div ref={threadRef} className="sales-thread" style={{ flex:1, overflowY:"auto", padding:"14px 18px", display:"flex", flexDirection:"column", gap:10 }}>
       {msgs.map((msg,i)=>{
         const isUser = msg.role==="user";
         const ds = msg.id ? docStates[msg.id] : null;
@@ -586,7 +589,6 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
         </div>;
       })}
       {loading&&<WorkspaceNotice>書類の入力内容を確認中…</WorkspaceNotice>}
-      <div ref={bottomRef}/>
     </div>
     {msgs.length<=1&&<div className="sales-suggestions" style={{ padding:"0 18px 8px", display:"flex", gap:6, flexWrap:"wrap" }}>
       {SUGG.map((s,i)=><button key={i} onClick={()=>send(s)} style={{ padding:"5px 11px", background:"#f3f4f6", border:"1px solid #e5e7eb", borderRadius:16, fontSize:11, cursor:"pointer", color:"#374151", fontFamily:"inherit" }}>{s}</button>)}
