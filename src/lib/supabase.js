@@ -136,6 +136,19 @@ const dbImpl = {
     const {data,error}=await supabase.rpc('list_deleted_product_history');
     if(error)throw error;return data||[];
   },
+  async getStocktakeLots() {
+    const {data,error}=await supabase.from('inventory_lots').select('product_id');
+    if(error)throw error;
+    return new Set(data.map(row=>row.product_id));
+  },
+  async stocktakeHistory(month) {
+    const {data,error}=await supabase.rpc('month_end_stocktake',{p_action:'history',p_payload:{month},p_request_id:null});
+    if(error)throw error;
+    return data;
+  },
+  applyStocktake(month,rows) {
+    return workflow('stocktake',{month,rows});
+  },
   async updateStock(id, change, reason) {
     if(!Number.isFinite(Number(change))||!Number(change)||!String(reason||'').trim())throw new Error("\u6570\u91cf\u3068\u7406\u7531\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044");
     const result=await workflow('adjust',{productId:id,change:Number(change),reason:String(reason).trim()});

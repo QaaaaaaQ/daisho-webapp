@@ -5,6 +5,7 @@ const paths = {
   chat: 'M4 4h16v12H9l-5 4z M8 8h8 M8 12h5',
   history: 'M6 3h9l3 3v15H6z M14 3v4h4 M9 11h6 M9 15h6',
   products: 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',
+  stocktake: 'M9 5H5v16h14V5h-4 M9 3h6v4H9z M8 13l3 3 5-6',
   operations: 'M3 8h17l-4-4 M21 16H4l4 4',
   masters: 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
   menu: 'M4 6h16 M4 12h16 M4 18h16',

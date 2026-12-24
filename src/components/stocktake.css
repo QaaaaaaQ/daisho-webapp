@@ -1,0 +1,35 @@
+.stocktake {height:100%;display:flex;flex-direction:column;min-height:0;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
+.take-bar,.take-log {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border)}
+.take-bar input[type=month] {margin-left:auto;max-width:100%}
+.take-bar input[type=search] {width:min(340px,100%)}
+.take-tip,.take-error,.take-ok,.take-scroll p,.take-scroll h3 {margin:0;padding:9px 16px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.take-tip {color:var(--muted)}
+.take-error {background:var(--danger-soft);color:var(--danger);max-height:20vh;overflow:auto}
+.take-ok {background:var(--success-soft);color:var(--success)}
+.take-scroll {min-height:0;flex:1;overflow:auto;overscroll-behavior:contain}
+.take-log {justify-content:space-between;overflow-wrap:anywhere}
+.take-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,17%) minmax(120px,16%) minmax(90px,14%);align-items:center;text-align:right;gap:12px;padding:6px 20px 6px 16px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.take-row>:first-child {text-align:left}
+.take-row:focus-within {background:var(--accent-soft)}
+.take-row input {text-align:right;width:100%;box-sizing:border-box}
+.take-row input[aria-invalid=true] {border-color:var(--danger)}
+.take-head,.take-scroll h3 {background:var(--subtle);font-size:13px;color:var(--muted);position:sticky;top:0;z-index:1;padding-block:10px}
+.take-name small {display:block;color:var(--muted);margin-top:2px}
+.take-negative {color:var(--danger);font-weight:650}
+.take-plus {color:var(--success);font-weight:650}
+.stocktake footer {border-top:1px solid var(--border);padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.stocktake footer span {margin-right:auto}
+@media(max-width:740px){
+ .take-bar {padding:7px 10px;gap:6px;font-size:12px}
+ .take-bar .workspace-input,.take-bar .workspace-button {min-height:40px;padding:5px 8px}
+ .take-bar input[type=month] {margin:0;flex:1;min-width:132px}
+ .take-bar input[type=search] {flex:1}
+ .take-bar select {max-width:53%}
+ .stocktake input {font-size:16px}
+ .take-row {grid-template-columns:1fr 1.14fr .85fr;gap:6px;padding:8px 12px}
+ .take-row input {min-height:44px}
+ .take-name {grid-column:1/-1;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+ .take-head span:first-child {display:none}
+ .take-tip {font-size:12px;padding:6px 10px}
+ .take-bar .workspace-button {font-size:13px}
+}
