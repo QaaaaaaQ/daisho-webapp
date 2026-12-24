@@ -75,6 +75,7 @@
   .sales-view{min-height:0}
   .sales-toolbar{padding:8px 12px!important;align-items:center}
   .sales-toolbar button{padding:8px 14px!important;font-size:14px!important}
+  .sales-thread .sales-draft-actions button,.sales-thread .workspace-button{flex:1;min-height:44px;font-size:13px!important;white-space:nowrap}
   .sales-thread{min-height:0;padding:12px!important;overscroll-behavior:contain}
   .sales-thread>div>div:first-child{max-width:94%!important;font-size:14px!important}
   .sales-suggestions{flex-wrap:nowrap!important;overflow-x:auto;padding:0 12px 8px!important;scrollbar-width:none}
