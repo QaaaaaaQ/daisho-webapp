@@ -33,7 +33,7 @@ test('sales can cross zero once, conversion and reprint never ship twice',async(
     '20261130015454_append_missing_shipment',
     '20261130052117_remove_duplicate_invoice_source',
     '20261204055654_exclude_cash_paid_invoice_source',
-    '20261224000100_automatic_sales_shipment'
+    '20261224002731_automatic_sales_shipment'
   ]) await install('../supabase/migrations/'+script+'.sql');
   const user=randomUUID(),id=randomUUID();
   await pg.query('INSERT INTO auth.users VALUES($1,$2)',[user,'staff@example.invalid']);
