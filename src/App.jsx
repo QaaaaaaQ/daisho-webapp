@@ -1,4 +1,5 @@
 import './mobile.css';
+import Stocktake from './components/Stocktake.jsx';
 import './design-system/tokens.css';
 import './design-system/primitives.css';
 import './workspace.css';
@@ -1562,6 +1563,8 @@ export default function App() {
   const [companyState, setCompanyState] = useState(null);
   const [products, setProducts] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const stocktakeGuard=useRef(null);
+  const mayLeaveStocktake=()=>!stocktakeGuard.current || stocktakeGuard.current();
   const [tab, setTab] = useState(()=>initialTab(window.innerWidth));
   const [masterTab,setMasterTab]=useState("customers");
   const [routeFilter,setRouteFilter]=useState("");
@@ -1662,13 +1665,13 @@ export default function App() {
 
   const visibleHistory=previewUser?history.filter(h=>h.createdBy===previewUser.user_id):history;
   const effectiveRole=previewUser?'employee':role;
-  const startPreview=person=>{setEmployeePreview(person.user_id);setPreviewUser(person);setPreviewUsers(null);setRouteFilter('');setMasterTab('customers');setTab(initialTab(window.innerWidth));};
+  const startPreview=person=>{if(!mayLeaveStocktake())return;setEmployeePreview(person.user_id);setPreviewUser(person);setPreviewUsers(null);setRouteFilter('');setMasterTab('customers');setTab(initialTab(window.innerWidth));};
   const endPreview=()=>{setEmployeePreview(null);setPreviewUser(null);setRouteFilter('');setMasterTab('customers');};
   const showPreviewPicker=async()=>{try{setPreviewError('');setPreviewUsers((await db.listUsers()).filter(u=>u.role==='employee'));}catch(e){setPreviewError(e.message);}};
   const todayCount = (visibleHistory||[]).filter(h=>h.savedAt?.slice(0,10)===tod()).length;
   const tabs = [
     ["home","今日の業務"],["chat","販売"],["history","請求・発行履歴"],
-    ["products","在庫・商品"],["operations","在庫・入金連携"],["masters","マスター・設定"],
+    ["products","在庫・商品"],...(effectiveRole==="admin"?[["stocktake","月末棚卸"]]:[]),["operations","在庫・入金連携"],["masters","マスター・設定"],
   ];
   const titles = {chat:"書類作成（AI・直接入力）",history:"請求・発行履歴",products:"商品マスター",
     customers:"顧客マスター",settings:"設定",operations:"在庫・入金・権限"};
@@ -1690,14 +1693,14 @@ export default function App() {
       <nav className="workspace-nav" aria-label="業務メニュー">
         {tabs.map(([id,label])=><button key={id} type="button" title={sideOpen?undefined:label}
           aria-label={label} aria-current={tab===id?"page":undefined}
-          onClick={()=>{setRouteFilter("");setTab(id);if(window.innerWidth<=600)setSideOpen(false);}}>
+          onClick={()=>{if(tab!==id&&!mayLeaveStocktake())return;setRouteFilter("");setTab(id);if(window.innerWidth<=600)setSideOpen(false);}}>
           <WorkspaceIcon name={id}/>
           {sideOpen&&<span>{label}</span>}
           {sideOpen&&id==="history"&&todayCount>0&&<span className="workspace-count">{todayCount}</span>}
         </button>)}
       </nav>
       <div className="workspace-sidebar-footer">
-        <button type="button" className="workspace-button" aria-label="ログアウト" onClick={()=>supabase.auth.signOut()}>
+        <button type="button" className="workspace-button" aria-label="ログアウト" onClick={()=>mayLeaveStocktake()&&supabase.auth.signOut()}>
           {sideOpen?"ログアウト":"→"}
         </button>
         {sideOpen&&<div className="workspace-build" title={"ビルド日時(UTC): " + __BUILD_TIME__}>
@@ -1756,6 +1759,7 @@ export default function App() {
         {tab==="chat"&&<ChatView key={previewUser?.user_id||'admin'} co={co} products={products} customers={customers} history={visibleHistory} setHistory={setHistory} setProducts={setProducts} setCustomers={setCustomers} user={user}/>}
         {tab==="history"&&<HistoryErrorBoundary key={(previewUser?.user_id||'admin')+(routeFilter||"active")} onHome={()=>setTab("home")}><HistoryView loading={historyLoading} loadError={loadError} initialStatus={routeFilter||"active"} history={visibleHistory} setHistory={setHistory} co={co} products={products} setProducts={setProducts} customers={customers} setCustomers={setCustomers} user={user} role={effectiveRole} previewMode={!!previewUser}/></HistoryErrorBoundary>}
         {tab==="operations"&&<OperationsView key={previewUser?.user_id||'admin'} db={db} products={products} documents={visibleHistory} role={effectiveRole} onDocumentsRefresh={async()=>setHistory(await db.getDocuments())}/>}
+        {tab==="stocktake"&&effectiveRole==="admin"&&<Stocktake guard={stocktakeGuard} db={db} setProducts={setProducts}/>}
         {tab==="products"&&<ProductsView initialNegative={routeFilter==="negative"} products={products} setProducts={setProducts} user={user} role={effectiveRole}/>}
         {tab==="customers"&&<CustomersView customers={customers} setCustomers={setCustomers}/>}
         {tab==="settings"&&<SettingsView co={co} setCo={setCo}/>}

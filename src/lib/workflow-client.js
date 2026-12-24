@@ -16,14 +16,16 @@ export function createWorkflowClient(rpc, getActor, storage = null) {
     try { storage?.setItem(key,id); } catch { /* In-memory retry remains safe. */ }
     const clear = () => { pending.delete(key); try { storage?.removeItem(key); } catch {} };
     const promise = (async()=>{
-      const {data,error} = await rpc('sales_workflow',{p_action:action,p_payload:payload,p_request_id:id});
+      const {data,error} = await rpc(action==='stocktake'?'month_end_stocktake':'sales_workflow',{p_action:action,p_payload:payload,p_request_id:id});
       if (error) {
         // An HTTP/database rejection is definitive. Transport failures are ambiguous.
         if (error.code && !String(error.code).startsWith('FETCH')) clear();
         if (error.code === 'PGRST202') throw new Error('\u30b5\u30fc\u30d0\u30fc\u306e\u66f4\u65b0\u304c\u672a\u9069\u7528\u3067\u3059\u3002\u4fdd\u5b58\u3092\u4e2d\u6b62\u3057\u307e\u3057\u305f');
         throw error;
       }
-      if (!data || (action === 'adjust' ? !Number.isFinite(Number(data.stock)) : !data.document?.id)) {
+      const valid = action==='stocktake' ? Array.isArray(data?.changes) && data.changes.length>0
+        : action==='adjust' ? Number.isFinite(Number(data?.stock)) : Boolean(data?.document?.id);
+      if (!valid) {
         throw new Error('\u4fdd\u5b58\u7d50\u679c\u3092\u78ba\u8a8d\u3067\u304d\u307e\u305b\u3093\u3002\u518d\u8a66\u884c\u3057\u3066\u304f\u3060\u3055\u3044');
       }
       clear();
