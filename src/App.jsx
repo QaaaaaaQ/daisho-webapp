@@ -356,7 +356,7 @@ function DocCard({ doc, co, onEdit, onPrint, onSavePrint, saved, saving }) {
   const docTotal = totalFor(doc);
   const hasReceiptDetails = validItems(doc.items).length > 0;
   const tc = doc.docType==="請求書"?"#1d4ed8":doc.docType==="領収書"?"#7c3aed":doc.docType==="見積書"?"#d97706":"#047857";
-  return <div style={{ background:"#fff", border:"1.5px solid #e5e7eb", borderRadius:10, overflow:"hidden", marginTop:8, maxWidth:420, boxShadow:"0 2px 8px rgba(0,0,0,0.07)" }}>
+  return <div style={{ background:"#fff", border:"1.5px solid #e5e7eb", borderRadius:10, overflow:"hidden", marginTop:8, width:"100%", maxWidth:460, boxSizing:"border-box", boxShadow:"0 2px 8px rgba(0,0,0,0.07)" }}>
     <div style={{ background:N, padding:"9px 13px", display:"flex", alignItems:"center", gap:10 }}>
       <span style={{ background:tc, color:"#fff", fontSize:11, padding:"2px 7px", borderRadius:4, fontWeight:500 }}>{doc.docType}</span>
       <span style={{ color:"#fff", fontWeight:500, fontSize:14 }}>{doc.customer}</span>
