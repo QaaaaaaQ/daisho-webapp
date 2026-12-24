@@ -10,12 +10,12 @@ async function handlerFor(fetchImpl) {
   let source=await readFile(new URL('../supabase/functions/ai/index.ts',import.meta.url),'utf8');
   source=source.replace(/import\s*\{\s*serve\s*\}\s*from\s*["'][^"']+["'];/, 'const serve = globalThis.__serve;');
   const compiled=await transform(source,{loader:'ts',format:'iife',target:'es2022'});
-  const context={__serve:fn=>{handler=fn;},Deno:{env:{get:key=>key==='GEMINI_API_KEY'?'test-key':undefined}},fetch:fetchImpl,
+  const context={__serve:fn=>{handler=fn;},Deno:{env:{get:key=>key==='GEMINI_API_KEY'?'test-key':undefined}},fetch:(url,options)=>url.endsWith('/rpc/current_user_role')?Response.json('employee'):fetchImpl(url,options),
     Request,Response,Headers,AbortController,crypto:webcrypto,atob,setTimeout,clearTimeout,console:{log(){},error(){}}};
   vm.runInNewContext(compiled.code,context);
   return handler;
 }
-const request=content=>new Request('https://example.invalid/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'parse',messages:[{role:'user',content}],customers:[],products:[]})});
+const request=content=>new Request('https://example.invalid/ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer fixture'},body:JSON.stringify({type:'parse',messages:[{role:'user',content}],customers:[],products:[]})});
 const google=parts=>new Response(JSON.stringify({candidates:[{content:{parts},finishReason:'STOP'}]}),{status:200});
 
 test('provider quota errors are distinguished from unreadable input',async()=>{

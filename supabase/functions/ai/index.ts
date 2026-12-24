@@ -165,6 +165,16 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
   try {
+    // Check the caller's current approval on every invocation, even with an older JWT.
+    const auth = req.headers.get("Authorization");
+    const denied = () => new Response(JSON.stringify({error:"ログイン承認が必要です"}), {status:403,headers:cors});
+    if (!auth) return denied();
+    const check = await fetch(Deno.env.get("SUPABASE_URL") + "/rest/v1/rpc/current_user_role", {
+      method:"POST",
+      headers:{Authorization:auth,apikey:Deno.env.get("SUPABASE_ANON_KEY")!,"Content-Type":"application/json"},
+      body:"{}",
+    });
+    if (!check.ok || !["employee","admin"].includes(await check.json())) return denied();
     const { text, messages, type, company, customers, products } = await req.json();
     const coName = company?.name || "株式会社神戸大商";
     const year = tokyoYear();
