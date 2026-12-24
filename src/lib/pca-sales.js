@@ -1,3 +1,4 @@
+import { preparePcaExport } from './pca-export.js';
 import { SALES_SUBACCOUNT_BY_CATEGORY, productForItem, isShippingItem } from './pca-products.js';
 export { SALES_SUBACCOUNT_BY_CATEGORY } from './pca-products.js';
 import { allocatePcaTax } from './pca-allocation.js';
@@ -106,16 +107,13 @@ function pcaRow(doc, line, customerMaster) {
   return row;
 }
 
-function quoteCell(value) {
-  const text = String(value ?? '');
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
 
-export function pcaInvoicesToCSV(documents, customers, products, fromMonth, toMonth) {
+export function preparePcaInvoices(documents, customers, products, fromMonth, toMonth) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(fromMonth || '') || !/^\d{4}-(0[1-9]|1[0-2])$/.test(toMonth || '') || fromMonth > toMonth) {
     throw new Error('開始月と終了月を正しく指定してください。');
   }
   const eligible = [];
+  let documentCount = 0;
   const unknownCustomers = [];
   const customersWithoutCode = [];
   const ambiguousCustomers = [];
@@ -135,11 +133,16 @@ export function pcaInvoicesToCSV(documents, customers, products, fromMonth, toMo
       customersWithoutCode.push(match.customer.name || doc.customer || '（取引先未設定）');
       return;
     }
+    documentCount++;
     eligible.push(...lines.map(line => ({ doc, line, customer: match.customer })));
   });
   if (ambiguousCustomers.length) throw new Error('顧客マスターで名称が重複している取引先があります: ' + [...new Set(ambiguousCustomers)].join('、'));
   if (unknownCustomers.length) throw new Error('顧客マスター未登録の取引先があります: ' + [...new Set(unknownCustomers)].join('、'));
   if (customersWithoutCode.length) throw new Error('顧客マスターのコード未入力の取引先があります: ' + [...new Set(customersWithoutCode)].join('、'));
   if (!eligible.length) throw new Error('指定期間に出力できる請求書明細がありません。');
-  return eligible.map(({ doc, line, customer }) => pcaRow(doc, line, customer).map(quoteCell).join(',')).join('\r\n') + '\r\n';
+  return preparePcaExport(eligible.map(({doc,line,customer}) => pcaRow(doc,line,customer)), documentCount);
+}
+
+export function pcaInvoicesToCSV(...args) {
+  return preparePcaInvoices(...args).csv;
 }

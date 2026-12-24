@@ -3,9 +3,27 @@ const data=()=>window.__fixtures;
 const clone=v=>JSON.parse(JSON.stringify(v));
 export const supabase={auth:{getSession:async()=>({data:{session:data().session}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>{}},from:()=>({update:()=>({eq:async()=>({})})})};
 export const db={
- getDocuments:async()=>clone(data().docs).map(mapDocument),getProducts:async()=>clone(data().products).map(p=>({...p,taxRate:p.tax_rate})),
-  getUserRole:async()=>'admin',getInventory:async()=>({locations:[],lots:[],reservations:[]}),getPayments:async()=>[],listUsers:async()=>[{user_id:uid,email:'test@example.invalid',role:'admin'}],
- getCustomers:async()=>[{id:'c1',name:'Demo buyer 1',code:'C-001'}],getCompany:async()=>({name:'DAISHO / TEST DATA',adminEmails:'test@example.invalid',logoImg:'',sealImg:'',personSealImg:''}),
+ getDocuments:async()=>{
+  if(data().failHistory) throw new Error('test history failure');
+  return clone(data().docs).map(mapDocument);
+ },
+ updateStock:async(id,change)=>{
+  window.__requests.push({p_action:'adjust',id,change});
+  const product=data().products.find(p=>p.id===id);
+  product.stock+=change;
+  return product.stock;
+ },
+ invoiceDeliveryNotes:async(ids,doc)=>{
+  window.__requests.push({p_action:'invoice',ids});
+  const notes=data().docs.filter(d=>ids.includes(d.id));
+  const inv={...notes[0],id:'invoice',doc_type:'請求書',doc_no:'INV-01',items:doc.items,source_document_ids:ids};
+  notes.forEach(note=>note.converted_to_document_id=inv.id);
+  data().docs.unshift(inv);
+  return mapDocument(inv);
+ },getProducts:async()=>clone(data().products).map(p=>({...p,taxRate:p.tax_rate})),
+  isLoginOwner:async()=>false,getProductStatusAudit:async()=>[],recordInputEvent:async e=>{(data().audit??=[]).push(e)},
+  getUserRole:async()=>'admin',getInventory:async()=>({locations:[],lots:[],reservations:[]}),getPayments:async()=>[],listUsers:async()=>[{user_id:data().session.user.id,email:'test@example.invalid',role:'admin'}],
+ getCustomers:async()=>data().customers||[{id:'c1',name:'Demo buyer 1',code:'C-001'}],getCompany:async()=>({name:'DAISHO / TEST DATA',adminEmails:'test@example.invalid',logoImg:'',sealImg:'',personSealImg:''}),
  voidDocument:async(id,reason,reverseStock=false)=>{
   window.__requests.push({p_action:'void',p_payload:{id,reason,reverseStock}});
   const d=data().docs.find(d=>d.id===id);d.voided_at=new Date().toISOString();d.void_reason=reason;return mapDocument(d);
@@ -19,6 +37,12 @@ export const db={
 export const signInWithGoogle=async()=>{};
 export const aiParse=async()=>({need_info:false,doc:{docType:'\u7d0d\u54c1\u66f8',date:'2026-10-28',customer:'Demo buyer 1',items:clone(data().docs[1].items)}});
 export const aiChat=async()=>'';
-export const getStockLogs=async()=>[];
-export const receiveStock=async()=>100;
+export const getStockLogs=async()=>{
+ if(data().failLogs)throw new Error('test logs failure');
+ return [];
+};
+let preview=null;
+export const setEmployeePreview=id=>{preview=id};
+export const isEmployeePreview=()=>Boolean(preview);
+export const receiveStock=async(id,name,qty)=>db.updateStock(id,qty);
 export const autoRegisterAndStock=async(doc)=>doc._effects||{newProducts:[],stockLogs:[]};

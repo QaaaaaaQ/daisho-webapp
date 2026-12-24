@@ -1,3 +1,4 @@
+import { preparePcaExport } from './pca-export.js';
 import { allocatePcaTax } from './pca-allocation.js';
 import { SALES_SUBACCOUNT_BY_CATEGORY, productForItem, normalizeName, isShippingItem } from './pca-products.js';
 
@@ -19,10 +20,6 @@ function departmentForItem(item) {
   return '601';
 }
 
-function quoteCell(value) {
-  const text = String(value ?? '');
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
 
 function receiptRow(doc, line) {
   const row = Array(45).fill('');
@@ -54,6 +51,7 @@ export function pcaReceiptsToCSV(documents, products, fromMonth, toMonth) {
     throw new Error('開始月と終了月を正しく指定してください。');
   }
   const rows = [];
+  let documentCount = 0;
   const skippedDocuments = [];
   const amountMismatchDocuments = [];
   (documents || []).filter(doc => doc?.docType === '領収書' && !doc.voidedAt).forEach(doc => {
@@ -95,10 +93,11 @@ export function pcaReceiptsToCSV(documents, products, fromMonth, toMonth) {
       });
       return;
     }
+    documentCount++;
     rows.push(...lines.map(line => receiptRow(doc, line)));
   });
   return {
-    csv: rows.map(row => row.map(quoteCell).join(',')).join('\r\n') + (rows.length ? '\r\n' : ''),
+    ...preparePcaExport(rows, documentCount),
     skippedDocuments,
     amountMismatchDocuments,
   };
