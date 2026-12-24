@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { normalizeDocument, validateDocument } from "./domain.js";
+import { directSale, normalizeDocument, validateDocument } from "./domain.js";
 import { createWorkflowClient, mapDocument } from "./workflow-client.js";
 
 export const supabase = createClient(
@@ -39,7 +39,7 @@ const dbImpl = {
   },
   async saveDocument(doc, user) {
     if(!user?.id)throw new Error("\u30ed\u30b0\u30a4\u30f3\u304c\u5fc5\u8981\u3067\u3059");
-    return resultDocument(await workflow('create',{doc:documentPayload(doc)}));
+    return resultDocument(await workflow('create',{doc:directSale(documentPayload(doc))}));
   },
   async updateDocument(id, doc) {
     return resultDocument(await workflow('update',{id,expectedUpdatedAt:doc.updatedAt,doc:documentPayload(doc)}));

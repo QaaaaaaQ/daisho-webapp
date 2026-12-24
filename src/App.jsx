@@ -9,7 +9,7 @@ import { WorkspaceButton, WorkspaceField, WorkspaceIcon, WorkspaceNotice, Worksp
 import { initialTab } from './lib/navigation.js';
 import HistoryErrorBoundary from "./components/HistoryErrorBoundary.jsx";
 import { historyDocumentView } from "./lib/history-display.js";
-import { HomeDashboard, ShipmentChoice, VoidDocumentModal } from "./components/WorkflowPanels.jsx";
+import { HomeDashboard, VoidDocumentModal } from "./components/WorkflowPanels.jsx";
 import { isBillable, documentStatus } from "./lib/workflow-client.js";
 import { documentTax } from "./lib/money.js";
 import { confirmLegacyPdfAmounts, taxCorrectionPreview } from "./lib/operations.js";
@@ -198,9 +198,6 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
     const receiptItems = validItems(aligned.items);
     const validationError = validateDocument({ ...aligned, items: receiptItems });
     if (validationError) { await recordOrWarn(f.docType,'validation_error',[validationEvent(validationError)]); setFormError(validationError); return; }
-    if(aligned.inventoryMode==='reserve'&&aligned.items.some(item=>item?.name&&(!item.productId||item.unit!=='kg'||Number(item.qty)<=0||!Number.isInteger(Number(item.caseCount||0))||Number(item.caseCount||0)<0))) {
-      await recordOrWarn(f.docType,'validation_error',[{code:'reservation_invalid',field:'inventory'}]);setFormError('在庫予約には商品マスターに登録済みのkg単位の商品と、正確なkg実重量・箱数が必要です。');return;
-    }
     const issues=pcaInputIssues(aligned,customers,products);
     if(issues.length){await recordOrWarn(f.docType,'validation_error',issues);setFormError('PCA出力のため、表示された項目を確認してください。');return;}
     const normalizedDoc = normalizeReceiptForSave({ ...aligned, items: receiptItems });
@@ -285,7 +282,6 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
     </div>}
     <>
     <div style={{ fontWeight:500, fontSize:13, marginBottom:8, color:"#374151" }}>{f.docType==="領収書"?"内容明細":"品目"}</div>
-    <ShipmentChoice doc={f} onChange={v=>upd("stockManaged",v)} onModeChange={v=>upd("inventoryMode",v)}/>
     <ItemsEditor items={f.items} products={products} docType={f.docType} onChange={items=>upd("items",items)}/>
     <PcaReadiness doc={f} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={(index,item)=>setF(x=>({...x,items:x.items.map((it,i)=>i===index?item:it)}))}/>
     </>
@@ -325,7 +321,7 @@ function DocEditModal({ chatDraft=false, doc, onClose, onSave, co, products, cus
   }>
     {formError&&<div className="sales-form-error" tabIndex={-1} ref={errorRef}><WorkspaceNotice tone="error">{formError}</WorkspaceNotice></div>}
     <div className="document-form-grid" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:12 }}>
-      <Field label="書類種別"><select style={SEL} disabled={Boolean(d.id)} value={d.docType||""} onChange={e=>{const type=e.target.value;if(chatDraft)setD(x=>({...x,docType:type,stockManaged:type==="納品書",inventoryMode:undefined}));else upd("docType",type);}}>{!d.docType&&<option value="">種類を選択</option>}<option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option></select></Field>
+      <Field label="書類種別"><select style={SEL} disabled={Boolean(d.id)} value={d.docType||""} onChange={e=>{const type=e.target.value;if(chatDraft)setD(x=>({...x,docType:type,stockManaged:undefined,inventoryMode:undefined}));else upd("docType",type);}}>{!d.docType&&<option value="">種類を選択</option>}<option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option></select></Field>
       <Field label="日付"><input style={INP} type="date" value={d.date||""} onChange={e=>upd("date",e.target.value)}/></Field>
       <Field label="入金期日"><input style={INP} type="date" value={d.dueDate||""} onChange={e=>upd("dueDate",e.target.value)}/></Field>
       <Field label="取引先"><input style={INP} value={d.customer||""} onChange={e=>upd("customer",e.target.value)}/></Field>
@@ -337,7 +333,6 @@ function DocEditModal({ chatDraft=false, doc, onClose, onSave, co, products, cus
     {displayInvoiceSubject(doc)!==(doc.subject||'')&&<p style={{fontSize:12,color:'#64748b'}}>重複した件名をまとめて表示しています。保存すると反映されます。</p>}
     <>
       <div style={{ fontWeight:500, fontSize:13, marginBottom:8 }}>{d.docType==="領収書"?"内容明細":"品目"}</div>
-      <ShipmentChoice doc={d} onChange={v=>upd("stockManaged",v)} onModeChange={v=>upd("inventoryMode",v)}/>
       <ItemsEditor editableName={chatDraft} items={d.items||[]} products={products||[]} docType={d.docType} onChange={items=>upd("items",items)}/>
       {checks ? <div role="status">{checks.notices.join(" ")}{checks.blocking.map((issue,i)=><div key={i}>{issue.message}</div>)}</div> : <PcaReadiness doc={d} customers={customers||[]} products={products||[]} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={(index,item)=>setD(x=>({...x,items:(x.items||[]).map((it,i)=>i===index?item:it)}))}/>}
     </>
@@ -842,7 +837,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
 
   const asDraft = (src,type=src.docType) => ({...src,docType:type,id:undefined,docNo:undefined,
     updatedAt:undefined,date:tod(),voidedAt:null,convertedTo:null,sourceIds:[],taxSummary:null,
-    stockManaged:type==="\u7d0d\u54c1\u66f8",items:(src.items||[]).map(({sourceDocumentId,sourceDocNo,...it})=>({...it,date:tod()}))});
+    stockManaged:undefined,inventoryMode:undefined,items:(src.items||[]).map(({sourceDocumentId,sourceDocNo,...it})=>({...it,date:tod()}))});
   const convertDoc = async (fromDoc,toType) => {
     if(viewFor(fromDoc).issue) {alert(viewFor(fromDoc).issue);return;}
     try {

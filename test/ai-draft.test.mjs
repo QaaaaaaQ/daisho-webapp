@@ -9,11 +9,11 @@ const line = {name:'小セット',qty:2,unit:'セット',price:11000,taxIncluded
 const doc = {docType:'請求書',customer:'新規テスト商店',date:'2026-12-20',items:[line,{...line,name:'大セット',qty:1,price:15000}]};
 const res = {need_info:true,doc,unrecognized:[{field:'customer',reason:'未登録の取引先です'},{field:'items.name',reason:'未登録の商品です'}]};
 const text = '小セット11000×2 大セット15000 37,000税込み請求書';
-test('registration alone allows one new invoice, with no stock or implicit master codes',async()=>{
+test('registration alone allows one new invoice, with shipment and no implicit master codes',async()=>{
   const draft=salesDraft({...res,doc:{...doc,id:'unsafe',stockManaged:true}},text);
   assert.equal(draft.review,false);
   assert.equal(draft.doc.id,undefined);
-  assert.equal(draft.doc.stockManaged,false);
+  assert.equal(draft.doc.stockManaged,true);
   assert.equal(documentTax(draft.doc).total,37000);
   const reconciled=salesDraft({...res,doc:{...doc,items:doc.items.map(i=>({...i,taxIncluded:false}))}},text);
   assert.equal(reconciled.review,false);

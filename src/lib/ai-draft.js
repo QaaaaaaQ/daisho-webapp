@@ -1,4 +1,4 @@
-import { DOC_TYPES, validateDocument } from './domain.js';
+import { DOC_TYPES, directSale, validateDocument } from './domain.js';
 import { documentTax } from './money.js';
 import { pcaInputIssues } from './input-quality.js';
 
@@ -27,7 +27,6 @@ export function salesDraft(response,text,customers=[],products=[]) {
   const raw = response?.doc ?? response ?? {};
   const doc = pick(raw,'docType date customer subject dueDate bank note amount description');
   doc.customer = String(doc.customer??'');
-  doc.stockManaged = doc.docType==='納品書';
   doc.items = (Array.isArray(raw.items)?raw.items:[]).map(row=>{
     const item = pick(row,'date origin name qty unit price amount taxRate taxIncluded caseCount qtyPerCase');
     item.name = String(item.name??'');
@@ -35,6 +34,7 @@ export function salesDraft(response,text,customers=[],products=[]) {
       item.amount = Number((item.qty*item.price).toFixed(6));
     return item;
   });
+  Object.assign(doc,directSale(doc));
   const missing = Array.isArray(response?.missing)?response.missing.filter(x=>typeof x==='string'):[];
   const unknown = Array.isArray(response?.unrecognized)?response.unrecognized.filter(x=>x&&typeof x==='object'):[];
   const unrecognized = unknown.filter(x=>!registrationOnly(x));

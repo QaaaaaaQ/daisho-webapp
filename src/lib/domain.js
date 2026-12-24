@@ -1,5 +1,5 @@
 export const DOC_TYPES = ["納品書", "請求書", "領収書", "見積書"];
-export const STOCK_DOC_TYPES = new Set(["納品書", "請求書"]);
+export const STOCK_DOC_TYPES = new Set(["納品書", "請求書", "領収書"]);
 
 export function localDate(value = new Date()) {
   const d = value instanceof Date ? value : new Date(value);
@@ -80,6 +80,13 @@ export function validateDocument(doc) {
 
 export function affectsStock(docType) {
   return STOCK_DOC_TYPES.has(docType);
+}
+
+// Creation only. Conversions and updates use their own workflow actions.
+export function directSale(doc) {
+  const stockManaged = affectsStock(doc.docType) &&
+    (doc.items || []).some(item => String(item?.name || '').trim() && String(item.name).trim() !== '送料');
+  return {...doc,stockManaged,inventoryMode:stockManaged?'ship':'none'};
 }
 
 export function docPrefix(docType) {
