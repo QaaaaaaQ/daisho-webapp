@@ -23,6 +23,9 @@ with sync_playwright() as driver:
     page.on('dialog',lambda d: (errors.append(d.message),d.dismiss()))
     page.set_default_timeout(3500)
     page.clock.set_fixed_time('2026-12-25T03:00:00Z')
+    # Supply an isolated origin for localStorage without any network access.
+    page.route('**/*',lambda route: route.fulfill(status=200,content_type='text/html',body='<body></body>'))
+    page.goto('https://daisho.invalid/')
     page.set_content('<body style="margin:0"><div id="root"></div></body>')
     page.evaluate('(d)=>{window.__fixtures=d;window.__requests=[]}',fixtures)
     page.add_style_tag(content=(out/'ui-test.css').read_text())
@@ -96,6 +99,27 @@ with sync_playwright() as driver:
         btn('キャンセル').click()
         assert actions()==[]
         nav('在庫・商品')
+        btn('表示列').click()
+        page.get_by_label('商品名を先頭に固定').check()
+        page.get_by_label('仕入単価',exact=True).uncheck()
+        page.get_by_label('販売単価の列幅').select_option('144')
+        btn('産地を上へ').click()
+        btn('適用').click()
+        assert '商品名' in page.locator('.product-table th').first.inner_text()
+        assert page.locator('.product-purchasePrice').count()==0
+        nav('今日の業務')
+        nav('在庫・商品')
+        assert page.locator('.product-purchasePrice').count()==0
+        settings=page.evaluate("JSON.parse(localStorage.getItem('daisho.columns.v1:tester:products'))")
+        assert settings['widths']=={'price':144} and settings['order'][2]=='origin'
+        page.set_viewport_size({'width':360,'height':844})
+        btn('P-01 の詳細・操作').click()
+        assert page.locator('.product-purchasePrice').first.is_visible()
+        page.set_viewport_size({'width':1280,'height':844})
+        btn('表示列').click()
+        btn('標準に戻す').click()
+        btn('適用').click()
+        page.locator('.product-purchasePrice').first.wait_for()
         page.get_by_label('商品を検索').fill('ﾄﾗふぐ Ｐ-０１')
         assert page.locator('.product-table tbody tr').count()==1
         page.get_by_label('商品を検索').fill('')
@@ -123,6 +147,12 @@ with sync_playwright() as driver:
         assert page.evaluate('window.__fixtures.products[0].stock')==5
         btn('×').click()
         nav('マスター・設定')
+        btn('甲商店').click()
+        btn('001').click()
+        assert page.locator('.master-chip').count()==2 and page.locator('.customer-table tbody tr').count()==1
+        page.locator('.master-chip').first.click()
+        assert page.locator('.master-chip').count()==1
+        btn('すべて解除').click()
         page.get_by_label('顧客を検索').fill('０７８１２３')
         assert page.locator('.customer-table tbody tr').count()==1
         page.get_by_label('顧客を検索').fill('')
@@ -130,6 +160,26 @@ with sync_playwright() as driver:
         assert page.locator('.customer-table tbody tr').count()==1
         widths('.master-toolbar')
         nav('請求・発行履歴')
+        btn('詳細条件').click()
+        btn('昨日').click()
+        assert page.get_by_label('開始日',exact=True).input_value()=='2026-12-24'
+        btn('今月').click()
+        assert page.get_by_label('終了日',exact=True).input_value()=='2026-12-31'
+        btn('全解除').click()
+        btn('詳細条件').click()
+        btn('金額').click()
+        btn('金額 ↑').click()
+        assert 'DOC-4' in page.locator('.history-table tbody tr').first.inner_text()
+        btn('出力').click()
+        btn('先月').click()
+        assert page.get_by_label('PCA売上出力の開始月').input_value()=='2026-11'
+        btn('今月').click()
+        with page.expect_download() as detail:
+            btn('請求書・領収書（4件）').click()
+        with detail.value.path().open(encoding='utf-8-sig', newline='') as f:
+            assert [r[1] for r in list(csv.reader(f))[1:]]==['DOC-2','DOC-3','DOC-4','DOC-5']
+        btn('標準順').click()
+        btn('出力').click()
         page.get_by_label('取引先で絞り込み').select_option('甲商店')
         btn('出力').click()
         page.get_by_label('PCA売上出力の開始月').fill('2026-12')
@@ -170,6 +220,59 @@ with sync_playwright() as driver:
         assert actions()[-1]=='create' and actions().count('create')==1
         saved=page.evaluate('window.__requests.at(-1).p_payload.doc')
         assert 'repeatFrom' not in saved and not saved.get('id') and not saved.get('sourceIds') and saved['items'][0]['price']==100
+        nav('販売')
+        btn('直接作成').click()
+        page.locator('.document-form-grid select').nth(1).select_option('甲商店')
+        btn('明細 1 の品名を検索').click()
+        page.locator('[cmdk-input]').fill('P-01')
+        page.locator('[cmdk-input]').press('Enter')
+        page.get_by_label('明細 1 の数量').fill('2')
+        page.evaluate('Object.assign(window.__fixtures,{failPdf:true,failProducts:true})')
+        before=len(actions())
+        btn('保存してPDF生成').evaluate('(el)=>{el.click();el.click()}')
+        btn('マスターを再読込').wait_for()
+        assert btn('保存').count()==0 and actions()[before:]==['create','pdf']
+        page.evaluate('window.__fixtures.failProducts=false')
+        btn('マスターを再読込').click()
+        assert actions()[before:]==['create','pdf']
+        page.evaluate('window.__fixtures.failPdf=false')
+        btn('PDFのみ再生成').click()
+        page.get_by_text('DEL-NEW を保存しました。',exact=False).first.wait_for()
+        assert actions()[before:]==['create','pdf','pdf']
+        assert page.evaluate('window.__requests.at(-1).id===window.__requests.at(-2).id')
+        nav('在庫・商品')
+        btn('新規登録').click()
+        page.get_by_placeholder('韓国産養殖活アワビ').fill('テスト商品')
+        page.evaluate('window.__fixtures.failProducts=true')
+        btn('保存').evaluate('(el)=>{el.click();el.click()}')
+        btn('一覧を再読込').wait_for()
+        assert btn('新規登録').is_disabled()
+        page.evaluate('window.__fixtures.failProducts=false')
+        btn('一覧を再読込').click()
+        btn('テスト商品').wait_for()
+        assert actions().count('product')==1
+        nav('請求・発行履歴')
+        page.locator('.history-open').filter(has_text='甲商店').first.click()
+        page.evaluate('window.__fixtures.failHistory=true')
+        before=len(actions())
+        btn('請求書に変換').evaluate('(el)=>{el.click();el.click()}')
+        btn('最新データを再読込').wait_for()
+        assert actions()[before:]==['invoice']
+        page.evaluate('window.__fixtures.failHistory=false')
+        btn('最新データを再読込').click()
+        btn('INV-02 甲商店 の詳細').wait_for()
+        assert actions()[before:]==['invoice']
+        btn('DOC-3 乙商店 の詳細').click()
+        btn('取消').click()
+        page.locator('[role=dialog] textarea').fill('テスト')
+        page.evaluate('window.__fixtures.failProducts=true')
+        btn('取消を確定').evaluate('(el)=>{el.click();el.click()}')
+        btn('最新データを再読込').wait_for()
+        page.evaluate('window.__fixtures.failProducts=false')
+        btn('最新データを再読込').click()
+        btn('INV-02 甲商店 の詳細').wait_for()
+        assert actions()[before:]==['invoice','void']
+        assert btn('DOC-3 乙商店 の詳細').count()==0
         assert not errors, errors
         print('PASS',actions())
     except Exception:

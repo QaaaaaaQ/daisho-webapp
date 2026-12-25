@@ -18,15 +18,15 @@ import { confirmLegacyPdfAmounts, taxCorrectionPreview } from "./lib/operations.
 import { OperationsView } from "./components/OperationsPanels.jsx";
 import { InputEventsPanel } from "./components/InputEventsPanel.jsx";
 import { useState, useEffect, useMemo, useRef } from "react";
-import { supabase, db, aiParse, aiChat, signInWithGoogle, autoRegisterAndStock, getStockLogs, receiveStock, setEmployeePreview, isEmployeePreview } from "./lib/supabase";
+import { supabase, db, aiParse, aiChat, signInWithGoogle, setEmployeePreview, isEmployeePreview } from "./lib/supabase";
 import { generateAndDownloadPDF, calcTax } from "./lib/pdf";
 import { downloadDocumentsCSV } from "./lib/csv";
 import { ProductPicker } from "./components/ProductPicker.jsx";
 import { HistoryFilters } from "./components/HistoryFilters.jsx";
 import { salesReferences, quantityByProduct, repeatDraft, documentIndex, noFilters, filterHistory } from "./lib/sales-workspace.js";
 import "./sales-workspace.css";
-import { PcaExportPreview } from "./components/PcaExportPreview.jsx";
-import { filterProducts, masterSearch, productMargin, sortMaster, toggleFilter } from "./lib/master-list.js";
+
+
 import { draftItem, localDate, validItems, validateDocument, documentTotal } from "./lib/domain";
 import { PcaReadiness } from './components/PcaReadiness.jsx';
 import { draftChecks, salesDraft } from './lib/ai-draft.js';
@@ -39,9 +39,17 @@ import {removedInvoiceSources} from './lib/removed-invoice-source.js';
 import { pcaInputIssues } from './lib/input-quality.js';
 import { recordInputEvents, validationEvent, failureEvent } from './lib/input-events.js';
 
+import {N,INP,SEL,Btn,Field,Modal} from './components/FormControls.jsx';
+import {ProductsView,CustomersView} from './components/MasterViews.jsx';
+import {useDirectResult} from './components/DirectResult.jsx';
+import {TaskNotice} from './components/TaskNotice.jsx';
+import {HistoryExportPanel} from './components/HistoryExportPanel.jsx';
+import {useSort,SortHeading,SortPicker} from './components/WorkspaceTable.jsx';
+import {sortDisplay} from './lib/table-layout.js';
+import './workspace-tools.css';
+
 const tod = () => localDate();
 const fm = (n) => Number(n || 0).toLocaleString("ja-JP");
-const fd = (d) => { if (!d) return ""; try { const t = new Date(d); return isNaN(t) ? String(d) : `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`; } catch { return String(d); } };
 const totalFor = (doc) => documentTotal(doc, documentTax(doc).total);
 const previewTax = items => {try{return calcTax(items);}catch(e){return {...calcTax([]),error:e.message};}};
 const receiptDetailTotal = (doc) => previewTax(validItems(doc?.items)).total;
@@ -73,30 +81,6 @@ const isDocReq = (t) => {
   return !!(t.match(/作成|お願い|発行|作る|欲しい|ください/) || t.match(/[×x＊*]/) || t.match(/\d+円/) || t.match(/\d+kg/i) ||
     t.match(/[1-9]\d*\s*[枚本個パック袋箱ケース]/) || t.match(/\d+,\d+/) || t.length > 80);
 };
-const N = "#1a2744";
-const INP = { width:"100%", padding:"7px 9px", border:"1px solid #d1d5db", borderRadius:6, fontSize:13, fontFamily:"inherit", background:"#fff", color:"#111", outline:"none" };
-const SEL = { ...INP };
-
-function Btn({ children, onClick, variant="ghost", disabled, style={}, small }) {
-  const V = { primary:{background:N,color:"#fff",border:"none"}, blue:{background:"#2563eb",color:"#fff",border:"none"}, red:{background:"#dc2626",color:"#fff",border:"none"}, green:{background:"#16a34a",color:"#fff",border:"none"}, ghost:{background:"#f3f4f6",color:"#111",border:"1px solid #e5e7eb"} };
-  return <button onClick={onClick} disabled={disabled} style={{ padding:small?"4px 9px":"7px 13px", borderRadius:6, cursor:disabled?"not-allowed":"pointer", fontSize:small?11:13, fontFamily:"inherit", opacity:disabled?0.5:1, ...V[variant], ...style }}>{children}</button>;
-}
-function Field({ label, children }) {
-  return <div style={{ marginBottom:10 }}><label style={{ display:"block", fontSize:11, color:"#6b7280", fontWeight:500 }}><span style={{display:"block",marginBottom:4}}>{label}</span>{children}</label></div>;
-}
-function Modal({ title, onClose, children, maxW=560, tall, footer, editor=false }) {
-  return <div className="app-modal-overlay" onClick={e=>e.target===e.currentTarget&&onClose()} style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:300, padding:12 }}>
-    <div className={editor?"app-modal sales-editor":"app-modal"} style={{ background:"#fff", borderRadius:12, width:"100%", maxWidth:maxW, maxHeight:tall?"96vh":"90vh", overflow:"auto", boxShadow:"0 20px 60px rgba(0,0,0,0.3)" }}>
-      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"12px 18px", borderBottom:"1px solid #f0f0f0", position:"sticky", top:0, background:"#fff", zIndex:1 }}>
-        <span style={{ fontWeight:600, fontSize:15 }}>{title}</span>
-        <button onClick={onClose} style={{ background:"none", border:"none", cursor:"pointer", fontSize:22, color:"#9ca3af", lineHeight:1 }}>×</button>
-      </div>
-      <div className={editor?"sales-editor-content":undefined} style={{ padding:16 }}>{children}</div>
-      {footer&&<footer className="sales-editor-footer">{footer}</footer>}
-    </div>
-  </div>;
-}
-
 function ItemsEditor({ editableName=false, items, products, onChange, docType="納品書", history, customers, customer, date, excludeId }) {
   const [picking,setPicking]=useState(null);
   const qtyInputs=useRef([]);
@@ -201,7 +185,7 @@ function ItemsEditor({ editableName=false, items, products, onChange, docType="�
   </div>;
 }
 
-function DirectDocForm({ co, products, customers, history, setHistory, setProducts, setCustomers, user, onClose }) {
+function DirectDocForm({ co, products, customers, history, setHistory, setProducts, setCustomers, user, onClose, onDone }) {
   const empty = draftItem(tod(), "納品書");
   const [f, setF] = useState({ docType:"納品書", date:tod(), customer:"", subject:"", dueDate:"", expiryDate:"", conditions:"", bank:co.bankA||"", note:"", amount:"", description:"商品代として", items:[empty] });
   const [saving, setSaving] = useState(false);
@@ -218,7 +202,11 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
     upd("customer", name);
     if (c && c.bank) upd("bank", c.bank);
   };
+  const saveLock=useRef(false);
+  const {panel,finish}=useDirectResult({co,setProducts,setCustomers,onDone});
+  if(panel)return panel;
   const handleSave = async (print) => {
+    if(saveLock.current||isEmployeePreview())return;
     setFormError("");
     if (!f.customer) { await recordOrWarn(f.docType,'validation_error',[{code:'customer_missing',field:'customer'}]); setFormError("取引先を選択してください"); return; }
     const aligned=alignUnitsWithMaster(f,products);
@@ -229,44 +217,26 @@ function DirectDocForm({ co, products, customers, history, setHistory, setProduc
     if(issues.length){await recordOrWarn(f.docType,'validation_error',issues);setFormError('PCA出力のため、表示された項目を確認してください。');return;}
     const normalizedDoc = normalizeReceiptForSave({ ...aligned, items: receiptItems });
     if (!confirmReceiptAmount(normalizedDoc)) return;
+    saveLock.current=true;
     setSaving(true);
-    let savedDocument;
+    let saved;
     try {
-      const doc = f.docType === "領収書" ? normalizedDoc : aligned;
-      const saved = await db.saveDocument(doc, user);
-      savedDocument = saved;
-      if (saved._duplicate) {
-        // 重複検知: 出庫処理はスキップ（在庫の二重減算防止）。PDFは既存書類で生成可
-        setHistory(h=>[saved,...h.filter(x=>x.id!==saved.id)]);
-        if (print) await generateAndDownloadPDF(saved, co);
-        alert("⚠️ 同じ内容の"+(saved.docType||"書類")+"が既に作成済みです（"+saved.docNo+"）。\n重複作成を防止しました。");
-        onClose(); setSaving(false); return;
-      }
-      await recordOrWarn(saved.docType,'saved',[{code:'saved',field:'document'}],saved.id);
-      setHistory(h=>[saved,...h.filter(x=>x.id!==saved.id)]);
-      const result = await autoRegisterAndStock({...saved}, user);
-      if (result.newCustomer || result.newProducts.length > 0) {
-        const [prods, custs] = await Promise.all([db.getProducts(), db.getCustomers()]);
-        setProducts(prods); setCustomers(custs);
-      } else if (result.stockLogs.length > 0) {
-        setProducts(await db.getProducts());
-      }
-      if (print) await generateAndDownloadPDF(saved, co);
-      const msgs = [];
-      if (result.newCustomer) msgs.push(`顧客「${result.newCustomer}」を自動登録しました`);
-      if (result.newProducts.length > 0) msgs.push(`商品「${result.newProducts.join("・")}」を自動登録しました`);
-      if (result.stockLogs.length > 0) msgs.push("出庫記録: " + result.stockLogs.map(l=>l.name+"×"+l.qty).join("、"));
-      if (msgs.length > 0) alert(msgs.join("\n"));
-      onClose();
+      saved=await db.saveDocument(f.docType==="領収書"?normalizedDoc:aligned,user);
+      if(!saved?.id)throw new Error("保存結果を確認できませんでした。発行履歴を確認してください。");
     } catch(e) {
       await recordOrWarn(f.docType,'save_error',[failureEvent(e)]);
-      setFormError(savedDocument ? `書類 ${savedDocument.docNo||""} は保存済みです。発行履歴を確認してください。 ${e.message}` : e.message);
+      setFormError(e.message+"　結果が不明な場合は発行履歴を確認してください。");
+      saveLock.current=false;
+      setSaving(false);
+      return;
     }
-    setSaving(false);
+    setHistory(h=>[saved,...h.filter(x=>x.id!==saved.id)]);
+    if(!saved._duplicate)await recordOrWarn(saved.docType,'saved',[{code:'saved',field:'document'}],saved.id);
+    await finish(saved,print);
   };
-  return <Modal title={`${f.docType}を直接作成`} onClose={onClose} maxW={1400} tall editor footer={
+  return <Modal title={`${f.docType}を直接作成`} onClose={()=>{if(!saveLock.current)onClose();}} maxW={1400} tall editor footer={
     <div className="sales-editor-actions">
-      <button type="button" className="workspace-button" onClick={onClose}>キャンセル</button>
+      <button type="button" className="workspace-button" disabled={saving} onClick={onClose}>キャンセル</button>
       <button type="button" className="workspace-button" onClick={()=>handleSave(false)} disabled={saving}>{saving?"保存中…":"保存"}</button>
       <button type="button" className="workspace-button is-primary" onClick={()=>handleSave(true)} disabled={saving}>保存してPDF生成</button>
     </div>
@@ -329,7 +299,7 @@ function DocEditModal({ chatDraft=false, history, doc, onClose, onSave, co, prod
   const editReceiptAmountIsMismatched = editReceiptItems.length > 0 && Number(d.amount||0) > 0 && Math.abs(Number(d.amount) - editReceiptItemsTotal) > 0.01;
   const upd = (k,v) => setD(x=>({...x,[k]:v}));
   const submit = async () => {
-    if(saveLock.current)return;
+    if(saveLock.current||isEmployeePreview())return;
     setFormError("");
     const aligned=alignUnitsWithMaster(d,products||[]);
     const validationError=validateDocument(aligned);
@@ -338,17 +308,17 @@ function DocEditModal({ chatDraft=false, history, doc, onClose, onSave, co, prod
     if(issues.length){await recordOrWarn(d.docType,'validation_error',issues);setFormError(issues[0].message);return;}
     if(!confirmReceiptAmount(aligned))return;
     saveLock.current=true;setSaving(true);
-    try{await onSave(aligned);}finally{saveLock.current=false;setSaving(false);}
+    try{const error=await onSave(aligned);if(error)setFormError(error);}catch(e){setFormError(e.message || "保存できませんでした。");}finally{saveLock.current=false;setSaving(false);}
   };
   const needsProduct=doc.repeatFrom && d.items.some(item=>{
     if(!item.name && !item.productId)return false;
     const selected=itemProductSelection(item,products);
     return !products.some(p=>p.id===selected && !p.archivedAt);
   });
-  return <Modal title={doc.repeatFrom?`${d.docType} 新規作成（未保存）`:`${d.docType||"下書き"} 編集`} onClose={onClose} maxW={1400} tall editor footer={
+  return <Modal title={doc.repeatFrom?`${d.docType} 新規作成（未保存）`:`${d.docType||"下書き"} 編集`} onClose={()=>{if(!saveLock.current)onClose();}} maxW={1400} tall editor footer={
     <div className="sales-editor-actions">
-      <button type="button" className="workspace-button" onClick={onClose}>キャンセル</button>
-      <button type="button" className="workspace-button is-primary" disabled={saving||!!needsProduct} onClick={submit}>{saving?"保存中…":"保存"}</button>
+      <button type="button" className="workspace-button" disabled={saving} onClick={onClose}>キャンセル</button>
+      <button type="button" className="workspace-button is-primary" disabled={saving||!!needsProduct||isEmployeePreview()} onClick={submit}>{saving?"保存中…":"保存"}</button>
     </div>
   }>
     {doc.repeatFrom&&<WorkspaceNotice tone={needsProduct?"warning":"info"}>
@@ -469,6 +439,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
   const [loading, setLoading] = useState(false);
   const [docStates, setDocStates] = useState({});
   const [editTarget, setEditTarget] = useState(null);
+  const [salesNotice,setSalesNotice]=useState(null);
   const [showDirect, setShowDirect] = useState(false);
   const [pendingParse, setPendingParse] = useState(null); // 書類作成の質問ループ中の会話履歴
   const threadRef = useRef(null);
@@ -481,7 +452,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
 
   const send = async (text) => {
     if (!text.trim() || loading) return;
-    if(isEmployeePreview()){alert('スタッフ画面の確認中は送信できません。');return;}
+    if(isEmployeePreview()){setSalesNotice({tone:'warning',text:'スタッフ画面の確認中は送信できません。'});return;}
     setMsgs(m=>[...m, { id:tid(), role:"user", text:text.trim() }]);
     setInput(""); setLoading(true);
     try {
@@ -549,15 +520,15 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
       const [freshProducts,freshCustomers] = await Promise.all([db.getProducts(),db.getCustomers()]);
       setProducts(freshProducts);
       setCustomers(freshCustomers);
-    } catch { alert('書類は保存済みです。商品・取引先の再読み込みに失敗しました。'); }
+    } catch { setSalesNotice({tone:'warning',text:'書類は保存済みです。商品・取引先の再読み込みに失敗しました。'}); }
   };
 
   const handleEditSave = async (newDoc) => {
     const prepared = normalizeReceiptForSave(newDoc);
     try {
       const result=await saveValidatedDocument(prepared,customers,products,doc=>doc.id ? db.updateDocument(doc.id,doc) : db.saveDocument(doc,user),{salesDraft:true});
-      if(result.validationError){await recordOrWarn(prepared.docType,'validation_error',[validationEvent(result.validationError)]);alert(result.validationError);return;}
-      if(result.issues){await recordOrWarn(prepared.docType,'validation_error',result.issues);alert('PCA出力のため、表示された項目を確認してください。');return;}
+      if(result.validationError){await recordOrWarn(prepared.docType,'validation_error',[validationEvent(result.validationError)]);return result.validationError;}
+      if(result.issues){await recordOrWarn(prepared.docType,'validation_error',result.issues);return result.issues.map(x=>x.message).join('\n');}
       const saved=result.saved;
       if(!saved?.id)throw new Error("保存結果を確認できませんでした。履歴を確認してください。");
       if (saved.id) {
@@ -569,7 +540,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
       setEditTarget(null);
       if(pendingParse?.msgId===editTarget.msgId)setPendingParse(null);
       await refreshMasters();
-    } catch (e) { await recordOrWarn(prepared.docType,'save_error',[failureEvent(e)]);alert("編集保存エラー: " + e.message); }
+    } catch (e) { await recordOrWarn(prepared.docType,'save_error',[failureEvent(e)]);throw new Error("保存エラー: "+e.message); }
   };
 
   const handleQuickSavePrint = async (msgId,doc) => {
@@ -590,17 +561,18 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
       await refreshMasters();
     } catch(e) {
       await recordOrWarn(doc.docType,'save_error',[failureEvent(e)]);
-      alert('保存エラー: '+e.message);
+      setSalesNotice({tone:'error',text:'保存できませんでした。発行履歴を確認してください。',detail:e.message});
       setDocStates(s=>({...s,[msgId]:{...s[msgId],saving:false}}));
     } finally { quickSaveLocks.current.delete(msgId); }
-    if(saved?.id)try { await generateAndDownloadPDF(saved,co); } catch(e) { alert('書類は保存済みですが、PDFを作成できませんでした: '+e.message); }
+    if(saved?.id)try { await generateAndDownloadPDF(saved,co); } catch(e) { setSalesNotice({tone:'error',text:'書類は保存済みです。PDF生成から再試行してください。',detail:e.message}); }
   };
 
   return <div className="sales-view" style={{ display:"flex", flexDirection:"column", height:"100%" }}>
     <div className="sales-toolbar" style={{ padding:"8px 16px", borderBottom:"1px solid #f0f0f0", display:"flex", gap:8 }}>
-      <button type="button" className="workspace-button is-primary" onClick={()=>setShowDirect(true)}>直接作成</button>
+      <button type="button" className="workspace-button is-primary" disabled={isEmployeePreview()} onClick={()=>setShowDirect(true)}>直接作成</button>
       <span style={{ fontSize:11, color:"#9ca3af", alignSelf:"center" }}>または下のチャットでAI作成</span>
     </div>
+    <TaskNotice notice={salesNotice} clear={setSalesNotice}/>
     <div ref={threadRef} className="sales-thread" style={{ flex:1, overflowY:"auto", padding:"14px 18px", display:"flex", flexDirection:"column", gap:10 }}>
       {msgs.map((msg,i)=>{
         const isUser = msg.role==="user";
@@ -611,7 +583,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
           {curDoc&&<DocCard doc={curDoc} co={co}
             onEdit={()=>setEditTarget({ msgId:msg.id, doc:curDoc })}
             onSavePrint={()=>handleQuickSavePrint(msg.id,curDoc)}
-            onPrint={()=>generateAndDownloadPDF(curDoc,co).catch(e=>alert('書類は保存済みですが、PDFを作成できませんでした: '+e.message))}
+            onPrint={()=>generateAndDownloadPDF(curDoc,co).catch(e=>setSalesNotice({tone:'error',text:'書類は保存済みです。PDF生成から再試行してください。',detail:e.message}))}
             saved={ds?.saved||false} saving={ds?.saving||false}
           />}
           {msg.parseResult&&<ParseReviewCard result={msg.parseResult}
@@ -637,7 +609,7 @@ export function ChatView({ co, products, customers, history, setHistory, setProd
       </div>
     </div>
     {editTarget&&<DocEditModal history={history} chatDraft={!editTarget.doc.id} doc={editTarget.doc} co={co} products={products} customers={customers} setProducts={setProducts} setCustomers={setCustomers} onClose={()=>setEditTarget(null)} onSave={handleEditSave}/>}
-    {showDirect&&<DirectDocForm co={co} products={products} customers={customers} history={history} setHistory={setHistory} setProducts={setProducts} setCustomers={setCustomers} user={user} onClose={()=>setShowDirect(false)}/>}
+    {showDirect&&<DirectDocForm onDone={notice=>{setSalesNotice(notice);setShowDirect(false);}} co={co} products={products} customers={customers} history={history} setHistory={setHistory} setProducts={setProducts} setCustomers={setCustomers} user={user} onClose={()=>setShowDirect(false)}/>}
   </div>;
 }
 
@@ -656,6 +628,27 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const [customerFilter, setCustomerFilter] = useState("");
   const [checked, setChecked] = useState({});
   const [batchMode, setBatchMode] = useState(false);
+  const [syncIssue,setSyncIssue]=useState(null);
+  const [syncBusy,setSyncBusy]=useState(false);
+  // Acknowledged changes must not be submitted again when only the follow-up read failed.
+  async function refreshSaved(text,includeProducts=false) {
+    setSyncBusy(true);
+    try {
+      const [docs,prods]=await Promise.all([db.getDocuments(),includeProducts?db.getProducts():null]);
+      setHistory(docs);
+      if(prods)setProducts(prods);
+      setSyncIssue(null);
+      announce(text,'success');
+    } catch(error) {
+      setSel(null);
+      setSyncIssue({tone:'warning',text:(syncIssue?.savedText||text)+' 再登録せず、最新データを再読込してください。',
+        detail:error.message,locked:true,includeProducts,savedText:syncIssue?.savedText||text});
+    } finally {setSyncBusy(false);}
+  }
+  const [batchError,setBatchError]=useState("");
+  const [repairBusy,setRepairBusy]=useState(false);
+  const [converting,setConverting]=useState(false);
+  const convertLock=useRef(false);
   const [batchModal, setBatchModal] = useState(false);
   const [batchDueDate, setBatchDueDate] = useState("");
   const [batchBank, setBatchBank] = useState(co.bankA||"");
@@ -715,7 +708,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
     if (cashSourceBusy || !cashSources.includes(source)) return;
     const remaining = selectedView.items.filter(item=>item.sourceDocumentId!==source.id);
     if (!remaining.length || remaining.length===selectedView.items.length) {
-      alert('請求書と元の納品書の明細を確認してください。');
+      announceDetail('請求書と元の納品書の明細を確認してください。');
       return;
     }
     const total = calcTax(remaining).total;
@@ -744,6 +737,13 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
 
   const filt = useMemo(()=>filterHistory(index,{status:statusFilter,type:typeFilter,customer:customerFilter,query:q,extra}),
     [index,statusFilter,typeFilter,customerFilter,q,extra]);
+  const {order,sort}=useSort();
+  // Keep the original filtered order for both CSV and invoice source selection.
+  const displayed=useMemo(()=>sortDisplay(filt,order,(doc,key)=>{
+    if(key==="total")return byDoc.get(doc).view.total;
+    if(key==="status")return documentStatus(doc);
+    return doc[key];
+  }),[filt,order,byDoc]);
   const totalToday = (history||[]).filter(h=>h.savedAt?.slice(0,10)===tod()).length;
   const checkedList = filt.filter(h=>checked[h.id] && canBill(h));
   const bulkDocs = filt.filter(h=>!h.voidedAt&&(h.docType==="請求書"||h.docType==="領収書"));
@@ -800,8 +800,9 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
 
   const batchToInvoice = async () => {
     if (previewMode||checkedList.length===0||batchLock.current) return;
-    if (checkedList.some(d=>d.docType!=="納品書")) { alert("納品書だけを選択してください"); return; }
-    if (checkedCustomers.length>1) { alert("同じ取引先の納品書のみ選択してください"); return; }
+    setBatchError("");
+    if (checkedList.some(d=>d.docType!=="納品書")) { setBatchError("納品書だけを選択してください"); return; }
+    if (checkedCustomers.length>1) { setBatchError("同じ取引先の納品書のみ選択してください"); return; }
     const customer = checkedCustomers[0];
     const allItems = checkedList
       .sort((a,b)=>a.date>b.date?1:-1)
@@ -810,9 +811,9 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       subject:combineInvoiceSubjects(checkedList.map(d=>d.subject)),
       dueDate:batchDueDate, bank:batchBank, items:allItems };
     const validationError = validateDocument(inv);
-    if (validationError) { await recordOrWarn('請求書','validation_error',[validationEvent(validationError)]);alert(validationError); return; }
+    if (validationError) { await recordOrWarn('請求書','validation_error',[validationEvent(validationError)]);setBatchError(validationError); return; }
     const issues=pcaInputIssues(inv,customers,products);
-    if(issues.length){await recordOrWarn('請求書','validation_error',issues);alert('PCA出力のため、表示された項目を確認してください。');return;}
+    if(issues.length){await recordOrWarn('請求書','validation_error',issues);setBatchError('PCA出力のため、表示された項目を確認してください。');return;}
     batchLock.current=true;setBatchBusy(true);
     try {
       let saved;
@@ -820,7 +821,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
         saved = await db.invoiceDeliveryNotes(checkedList.map(d=>d.id),inv);
       } catch(e) {
         await recordOrWarn('請求書','save_error',[failureEvent(e)]);
-        alert(e.message+'　結果が不明な場合は発行履歴を確認してください。');
+        setBatchError(e.message+'　結果が不明な場合は発行履歴を確認してください。');
         return;
       }
       clearCheck(); setBatchMode(false); setBatchModal(false);
@@ -844,30 +845,39 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
     updatedAt:undefined,date:tod(),voidedAt:null,convertedTo:null,sourceIds:[],taxSummary:null,
     stockManaged:undefined,inventoryMode:undefined,items:(src.items||[]).map(({sourceDocumentId,sourceDocNo,...it})=>({...it,date:tod()}))});
   const convertDoc = async (fromDoc,toType) => {
-    if(viewFor(fromDoc).issue) {alert(viewFor(fromDoc).issue);return;}
+    if(previewMode||convertLock.current)return;
+    if(viewFor(fromDoc).issue) {announceDetail(viewFor(fromDoc).issue);return;}
+    convertLock.current=true;setConverting(true);
     try {
       if(fromDoc.docType==="\u7d0d\u54c1\u66f8"&&toType==="\u8acb\u6c42\u66f8") {
         const inv={...fromDoc,docType:'請求書',date:tod(),items:(fromDoc.items||[]).map(item=>({...item,date:item.date||fromDoc.date}))};
         const error=validateDocument(inv);
-        if(error){await recordOrWarn('請求書','validation_error',[validationEvent(error)]);alert(error);return;}
+        if(error){await recordOrWarn('請求書','validation_error',[validationEvent(error)]);announceDetail(error);return;}
         const issues=pcaInputIssues(inv,customers,products);
-        if(issues.length){await recordOrWarn('請求書','validation_error',issues);alert('PCA出力のため、表示された項目を確認してください。');return;}
+        if(issues.length){await recordOrWarn('請求書','validation_error',issues);announceDetail('PCA出力のため、表示された項目を確認してください。');return;}
         const saved=await db.invoiceDeliveryNotes([fromDoc.id],{date:tod(),bank:co.bankA||""});
         if(!saved._duplicate)await recordOrWarn('請求書','saved',[{code:'saved',field:'document'}],saved.id);
-        setHistory(await db.getDocuments());setSel(saved);
+        setHistory(rows=>[saved,...rows.filter(row=>row.id!==saved.id).map(row=>
+          row.id===fromDoc.id?{...row,convertedTo:saved.id}:row)]);
+        setSel(current=>current?.id===fromDoc.id?saved:current);
+        await refreshSaved(saved.docNo+' を発行しました。');
       } else {setEditTarget(asDraft(fromDoc,toType));setSel(null);}
-    } catch(e){await recordOrWarn(toType,'save_error',[failureEvent(e)]);alert(e.message);}
+    } catch(e){await recordOrWarn(toType,'save_error',[failureEvent(e)]);announceDetail(e.message);}
+    finally{convertLock.current=false;setConverting(false);}
   };
-  const copyDoc = src => {if(viewFor(src).issue){alert(viewFor(src).issue);return;}if(previewMode)return;
+  const copyDoc = src => {if(viewFor(src).issue){announceDetail(viewFor(src).issue);return;}if(previewMode)return;
     setEditTarget({...repeatDraft(src,tod()),repeatFrom:src.docNo||"過去の書類"});setSel(null);};
   const repairTax = async () => {
+    if(repairBusy||previewMode)return;
     try {
       const preview=taxCorrectionPreview(sel,taxRates);
       const lines=preview.changes.map(c=>`${c.name}: ${c.from}% → ${c.to}%`).join('\n');
       if(!window.confirm(`${sel.docNo} の税率修正をこの明細だけに適用し、監査記録を残しますか？\n${lines}\n修正後の税込合計 ¥${fm(preview.summary.total)} / 消費税 ¥${fm(preview.summary.tax)}\n元の税率は監査履歴に保存されます。`))return;
+      setRepairBusy(true);
       await db.repairLegacyTax(sel.id,sel.updatedAt,taxRates.map(Number));
-      const refreshed=await db.getDocuments();setHistory(refreshed);setSel(refreshed.find(d=>d.id===sel.id)||null);
-    } catch(e) { alert(e.message); }
+      setSel(null);
+      await refreshSaved(sel.docNo+' の税率を修正しました。');
+    } catch(e) { announceDetail(e.message); } finally {setRepairBusy(false);}
   };
   const reissueLegacyPdf = () => {
     try {
@@ -876,16 +886,16 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       const rates=taxRates.map(Number);
       const preview=confirmLegacyPdfAmounts(sel,{gross,tax,rates},true);
       if(!window.confirm(`${sel.docNo}\n税込合計 ¥${fm(preview.taxSummary.total)} / 消費税 ¥${fm(preview.taxSummary.tax)}\nこの内容を確認済みPDFとして再発行しますか？`))return;
-      generateAndDownloadPDF(preview,co);
-    } catch(e) { alert(e.message); }
+      generateAndDownloadPDF(preview,co).catch(e=>announceDetail('PDFを再発行できませんでした。 '+e.message));
+    } catch(e) { announceDetail(e.message); }
   };
 
   const detailActions = sel && <div className="history-detail-actions">
-    {(isBillable(sel)||(!sel.voidedAt&&!sel.convertedTo&&sel.docType==="見積書"))&&<button type="button" className="workspace-button" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"請求書")}>請求書に変換</button>}
-    {!sel.voidedAt&&sel.docType==="見積書"&&<button type="button" className="workspace-button" disabled={Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"納品書")}>納品書に変換</button>}
-    <button type="button" className="workspace-button" disabled={previewMode||Boolean(selectedView.issue)} onClick={()=>copyDoc(sel)}>コピー作成（当日）</button>
-    <button type="button" className="workspace-button is-danger" disabled={Boolean(sel.voidedAt||sel.convertedTo)} onClick={()=>{setVoidTarget(sel);setSel(null);}}>取消</button>
-    <button type="button" className="workspace-button" disabled={Boolean(sel.voidedAt||sel.convertedTo||selectedView.issue)} onClick={()=>{setEditTarget(sel);setSel(null);}}>編集</button>
+    {(isBillable(sel)||(!sel.voidedAt&&!sel.convertedTo&&sel.docType==="見積書"))&&<button type="button" className="workspace-button" disabled={converting||previewMode||Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"請求書")}>請求書に変換</button>}
+    {!sel.voidedAt&&sel.docType==="見積書"&&<button type="button" className="workspace-button" disabled={converting||previewMode||Boolean(selectedView.issue)} onClick={()=>convertDoc(sel,"納品書")}>納品書に変換</button>}
+    <button type="button" className="workspace-button" disabled={converting||previewMode||Boolean(selectedView.issue)} onClick={()=>copyDoc(sel)}>コピー作成（当日）</button>
+    <button type="button" className="workspace-button is-danger" disabled={converting||previewMode||Boolean(sel.voidedAt||sel.convertedTo)} onClick={()=>{setVoidTarget(sel);setSel(null);}}>取消</button>
+    <button type="button" className="workspace-button" disabled={converting||previewMode||Boolean(sel.voidedAt||sel.convertedTo||selectedView.issue)} onClick={()=>{setEditTarget(sel);setSel(null);}}>編集</button>
     <button type="button" className="workspace-button is-primary" disabled={pdfBusy||Boolean(sel.voidedAt||selectedView.issue)} onClick={downloadDetailPdf}>{pdfBusy?"PDF作成中…":"PDFを出力"}</button>
   </div>;
 
@@ -896,6 +906,11 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
     setQ("");setCustomerFilter("");setTypeFilter("全て");setStatusFilter("active");setExtra(noFilters);clearCheck();
   };
 
+  if(syncIssue)return <TaskNotice notice={syncIssue} clear={setSyncIssue}>
+    <WorkspaceButton disabled={syncBusy} onClick={()=>refreshSaved("最新データを取得しました。",syncIssue.includeProducts)}>
+      {syncBusy?"読込中…":"最新データを再読込"}
+    </WorkspaceButton>
+  </TaskNotice>;
   return <div className="history-workspace">
     <section className="history-list" aria-label="書類一覧" aria-busy={loading}>
       <div className="history-toolbar">
@@ -915,6 +930,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
             onChange={e=>{setTypeFilter(e.target.value);clearCheck();}}>
             <option>全て</option><option>納品書</option><option>請求書</option><option>領収書</option><option>見積書</option>
           </select>
+          <SortPicker label="履歴" columns={[["customer","取引先"],["date","日付"],["status","状態"],["total","金額"]]} order={order} sort={sort} standard/>
           <select aria-label="状態" className="workspace-input" value={statusFilter}
             onChange={e=>{setStatusFilter(e.target.value);clearCheck();}}>
             <option value="active">有効な書類</option><option value="billable">未請求の納品書</option>
@@ -932,6 +948,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           詳細条件{extraCount>0&&` (${extraCount})`}
         </WorkspaceButton>
         {(extraCount>0||filterCount>0||q)&&<WorkspaceButton onClick={resetFilters}>全解除</WorkspaceButton>}
+        {order.key&&<WorkspaceButton onClick={()=>sort("")}>標準順</WorkspaceButton>}
         <span className="history-result-count">{filt.length}件表示
           {extra.issue&&<strong className="issue-filter">{extra.issue==="review"?"税区分・金額要確認":
             (extra.issue==="pca"?"領収書 PCA要確認":"領収金額不一致")+" "+pcaFromMonth+(pcaFromMonth===pcaToMonth?"":" ～ "+pcaToMonth)}</strong>}
@@ -945,29 +962,9 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           <WorkspaceIcon name="download"/>出力
         </button>
       </div>
-      {exportOpen&&<section id="history-export" className="history-export" aria-label="書類データの出力">
-        <div className="history-export-section">
-          <strong>明細CSV（一覧の絞り込みを適用）</strong>
-          <button type="button" className="workspace-button" onClick={downloadAllBillingDetails}
-            disabled={previewMode||loading||batchBusy||!!loadError||!!batchResult?.history||!bulkDocs.length||bulkDownloading}>
-            {bulkDownloading?"CSV作成中…":`請求書・領収書（${bulkDocs.length}件）`}
-          </button>
-        </div>
-        <div className="history-export-section">
-          <strong>PCA仕訳（指定期間・読込済みの全取引先）</strong>
-          <div className="history-export-period">
-            <input aria-label="PCA売上出力の開始月" className="workspace-input" type="month" value={pcaFromMonth} onChange={e=>{setPcaFromMonth(e.target.value);clearCheck();}}/>
-            <span>〜</span>
-            <input aria-label="PCA売上出力の終了月" className="workspace-input" type="month" value={pcaToMonth} onChange={e=>{setPcaToMonth(e.target.value);clearCheck();}}/>
-          </div>
-          <p>一覧の絞り込みは反映されません。請求書は明細日付、領収書は書類日付が対象です。</p>
-          {previewMode ? <p>スタッフ画面の確認中は出力できません。</p>
-            : loading || loadError || batchResult?.history || batchBusy
-              ? <p role="status">{loading||batchBusy?'更新中…':'最新の発行履歴を再読込してください。'}</p>
-              : <PcaExportPreview history={history} customers={customers} products={products}
-                  from={pcaFromMonth} to={pcaToMonth} announce={announce}/>}
-        </div>
-      </section>}
+      {exportOpen&&<HistoryExportPanel count={bulkDocs.length} {...{downloadAllBillingDetails,previewMode,loading,
+        batchBusy,loadError,batchResult,bulkDownloading,pcaFromMonth,pcaToMonth,setPcaFromMonth,setPcaToMonth,
+        clearCheck,history,customers,products,announce}}/>}
       {batchResult&&<WorkspaceNotice tone={batchResult.history||batchResult.pdf?'warning':'success'}>
         <div>
           <strong>請求書 {batchResult.doc.docNo} {batchResult.doc._duplicate?'は発行済みです。重複作成を防ぎました。':'を発行しました。'}</strong>
@@ -987,15 +984,13 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           {allVisibleSelected?"表示中の選択解除":"表示中を一括選択"}（{selectable.length}件）
         </button>
         {checkedList.length>0&&<>
-          <button type="button" className="workspace-button is-primary" onClick={()=>setBatchModal(true)}>請求書まとめ発行</button>
+          <button type="button" className="workspace-button is-primary" onClick={()=>{setBatchError("");setBatchModal(true);}}>請求書まとめ発行</button>
           <button type="button" className="workspace-button" onClick={clearCheck}>クリア</button>
           <span className={checkedCustomers.length>1?'history-warning':''}>{checkedCustomers.length===1
             ? checkedCustomers[0] : `取引先が混在しています（${checkedCustomers.join("・")}）`}</span>
         </>}
       </div>}
-      {notice&&<WorkspaceNotice tone={notice.tone}><span>{notice.text}</span>
-        <button type="button" className="workspace-icon-button" aria-label="通知を閉じる" onClick={()=>setNotice(null)}><WorkspaceIcon name="close"/></button>
-      </WorkspaceNotice>}
+      <TaskNotice notice={notice} clear={setNotice}/>
       {reviewCount>0&&<WorkspaceNotice tone="warning">税区分・金額要確認 {reviewCount}件。対象の書類詳細で確認できます。</WorkspaceNotice>}
       <div className="history-scroll">
         {loading&&!history.length
@@ -1008,10 +1003,12 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
             </div>
           : <table className="history-table" aria-label="発行履歴">
             <thead><tr>{batchMode&&<th scope="col" className="history-select-cell">選択</th>}
-              <th scope="col">取引先・書類</th><th scope="col" className="history-date-cell">日付</th>
-              <th scope="col" className="history-status-cell">状態</th><th scope="col" className="history-amount">金額</th>
+              <SortHeading column="customer" label="取引先・書類" order={order} sort={sort}/>
+              <SortHeading column="date" label="日付" className="history-date-cell" order={order} sort={sort}/>
+              <SortHeading column="status" label="状態" className="history-status-cell" order={order} sort={sort}/>
+              <SortHeading column="total" label="金額" className="history-amount" order={order} sort={sort}/>
             </tr></thead>
-            <tbody>{filt.map(doc=>{
+            <tbody>{displayed.map(doc=>{
               const view = viewFor(doc);
               const pcaIssue = byDoc.get(doc)?.pca;
               return <tr key={doc.id} className={checked[doc.id]||sel?.id===doc.id?'is-selected':undefined}
@@ -1045,6 +1042,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       </div>
     </section>
     {batchModal&&<Modal title={"📄 請求書まとめ発行 — " + checkedCustomers[0]} onClose={()=>{if(!batchBusy)setBatchModal(false);}}>
+      {batchError&&<WorkspaceNotice tone="error">{batchError}</WorkspaceNotice>}
       <div style={{ fontSize:13, marginBottom:12, color:"#6b7280" }}>{"選択した納品書 " + checkedList.length + "件の品目をまとめて1枚の請求書に変換します。"}</div>
       <div style={{ marginBottom:12 }}>
         {checkedList.sort((a,b)=>a.date>b.date?1:-1).map(d=>{
@@ -1062,11 +1060,12 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       <PcaReadiness doc={{docType:'請求書',date:tod(),customer:checkedCustomers[0],items:checkedList.flatMap(d=>(d.items||[]).map(it=>({...it,date:it.date||d.date})))}} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={()=>{}}/>
       <div style={{ display:"flex", gap:8, marginTop:14 }}>
         <Btn disabled={batchBusy} onClick={()=>setBatchModal(false)} style={{ flex:1 }}>キャンセル</Btn>
-        <Btn variant="primary" disabled={batchBusy} onClick={batchToInvoice} style={{ flex:1 }}>📄 請求書発行＋PDF生成</Btn>
+        <Btn variant="primary" disabled={batchBusy} onClick={batchToInvoice} style={{ flex:1 }}>{batchBusy?"発行中…":"📄 請求書発行＋PDF生成"}</Btn>
       </div>
     </Modal>}
     {sel&&<DetailPanel title={sel.customer} onClose={()=>setSel(null)} footer={detailActions}>
-      {detailNotice?.docId===sel.id&&<WorkspaceNotice tone={detailNotice.tone}>{detailNotice.text}</WorkspaceNotice>}
+      {converting&&<WorkspaceNotice>変換中…</WorkspaceNotice>}
+      {detailNotice?.docId===sel.id&&<TaskNotice notice={detailNotice} clear={setDetailNotice}/>}
       <div className="history-detail-overview"><span className="history-kind">{sel.docType}</span><strong>{amountLabel(selectedView)}</strong>
         {selectedView.issue&&selectedView.total!=null&&<span className="history-warning">保存額（参考）</span>}</div>
       {[["書類番号",sel.docNo],["日付",sel.date],["入金期日",sel.dueDate],["件名",displayInvoiceSubject(sel)],["作成者",sel.savedBy]].map(([l,v])=>v?<div key={l} style={{ display:"flex", gap:8, padding:"5px 0", borderBottom:"1px solid #f3f4f6", fontSize:13 }}><span style={{ color:"#6b7280", minWidth:80 }}>{l}</span><span>{v}</span></div>:null)}
@@ -1091,7 +1090,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
         {excludedLegacyDocument?<p>この書類は今回の修正対象外です。</p>:<>
           {selectedView.items.map((item,index)=><div key={index} style={{display:'flex',alignItems:'center',gap:8,padding:'4px 0'}}><span style={{flex:1}}>{item.name||`明細 ${index+1}`}</span><span>{String(item.taxRate??'未設定')}%</span><select aria-label={`${item.name||`明細 ${index+1}`} の確認税率`} value={taxRates[index]??''} onChange={e=>setTaxRates(r=>r.map((v,i)=>i===index?Number(e.target.value):v))}><option value="">原票確認後に選択</option>{![8,10].includes(Number(item.taxRate))&&<option value={Number(item.taxRate)||0} disabled>保存済み {String(item.taxRate??'未設定')}%</option>}<option value={8}>8%</option><option value={10}>10%</option></select></div>)}
           <p>原票で全明細の税率を確認してください。修正は1件ずつ保存され、過去データは監査履歴に残ります。</p>
-          {role==='admin'&&<Btn variant="blue" onClick={repairTax}>税率を確認・この書類だけ修正</Btn>}
+          {role==='admin'&&<Btn variant="blue" disabled={repairBusy} onClick={repairTax}>税率を確認・この書類だけ修正</Btn>}
           <Btn variant="primary" onClick={reissueLegacyPdf}>原票確認後にPDF再発行</Btn>
         </>}
       </div>}
@@ -1101,11 +1100,15 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
       </div>
       {isBillable(sel)&&<PcaReadiness doc={{...sel,docType:'請求書',date:tod()}} customers={customers} products={products} onCustomersChange={setCustomers} onProductsChange={setProducts} onItemsChange={()=>{}}/>}
     </DetailPanel>}
-    {voidTarget&&<VoidDocumentModal doc={voidTarget} onClose={()=>setVoidTarget(null)} onSubmit={async(reason,reverse)=>{await db.voidDocument(voidTarget.id,reason,reverse);setHistory(await db.getDocuments());setProducts(await db.getProducts());}}/>}
+    {voidTarget&&<VoidDocumentModal doc={voidTarget} onClose={()=>setVoidTarget(null)} onSubmit={async(reason,reverse)=>{
+      const updated=await db.voidDocument(voidTarget.id,reason,reverse);
+      setHistory(rows=>rows.map(row=>row.id===updated.id?updated:row));
+      await refreshSaved(voidTarget.docNo+" を取り消しました。",true);
+    }}/>}
     {editTarget&&<DocEditModal history={history} doc={editTarget} co={co} products={products||[]} customers={customers} setProducts={setProducts} setCustomers={setCustomers} onClose={()=>setEditTarget(null)} onSave={async(nd)=>{
       const receiptItems = validItems(nd.items);
       const validationError = validateDocument({ ...nd, items: receiptItems });
-      if (validationError) { alert(validationError); return; }
+      if (validationError)throw new Error(validationError);
       const {repeatFrom,...documentFields}=nd;
       const normalized = normalizeReceiptForSave({ ...documentFields, items:receiptItems });
       try {
@@ -1135,398 +1138,10 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
         await recordOrWarn(updated.docType,'saved',[{code:'saved',field:'document'}],updated.id);
         setEditTarget(null);
         setHistory(h=>[updated,...h.filter(x=>x.id!==updated.id)]);
-        try { const [freshHistory,freshProducts]=await Promise.all([db.getDocuments(),db.getProducts()]);setHistory(freshHistory);setProducts(freshProducts); }
-        catch { alert('書類は保存済みです。最新情報を取得できませんでした。画面を再読み込みしてください。'); }
-      } catch (e) { await recordOrWarn(normalized.docType,'save_error',[failureEvent(e)]);alert("編集保存エラー: " + e.message); }
+        await refreshSaved(updated.docNo+' を保存しました。',true);
+      } catch (e) { await recordOrWarn(normalized.docType,'save_error',[failureEvent(e)]);throw new Error("保存エラー: "+e.message); }
     }}/>}
   </div>;
-}
-
-function ProductsView({ products, setProducts, user, role, initialNegative=false, initialPending=false }) {
-  const [m, setM] = useState(null);
-  const [f, setF] = useState({});
-  const [logs, setLogs] = useState([]);
-  const [statusLogs,setStatusLogs]=useState([]);
-  const [deletedHistory,setDeletedHistory]=useState([]);
-  const [logProduct, setLogProduct] = useState(null);
-  const [onlyNegative,setOnlyNegative]=useState(initialNegative);
-  const [pendingOnly,setPendingOnly]=useState(initialPending);
-  const [sortKey, setSortKey] = useState("code");
-  const [sortDir, setSortDir] = useState(1);
-  const [query,setQuery]=useState('');
-  const [filters,setFilters]=useState({});
-  const [stockMessage,setStockMessage]=useState(null);
-  const [expandedProduct, setExpandedProduct] = useState(null);
-  const columns = [
-    ["code","コード"],["category","分類"],["name","商品名"],["origin","産地"],["unit","単位"],
-    ["purchasePrice","仕入単価"],["price","販売単価"],["margin","利益率"],["taxRate","税率"],["stock","在庫"],
-  ];
-  const columnLabel = key=>columns.find(([name])=>name===key)?.[1];
-  const [receiving, setReceiving] = useState({ qty:"", supplier:"", note:"" });
-  const [adjustQty, setAdjustQty] = useState("");
-  const [adjustReason,setAdjustReason]=useState("");
-  const [stockBusy,setStockBusy]=useState(false);
-  const [showArchived,setShowArchived]=useState(false);
-  const [statusBusy,setStatusBusy]=useState(false);
-  const stockLock=useRef(false);
-  const categories = [...new Set(products.map(p=>p.category).filter(Boolean))].sort();
-  const upd = (k,v) => setF(x=>({...x,[k]:v}));
-  const updR = (k,v) => setReceiving(x=>({...x,[k]:v}));
-  const selectCell = (key,value) => setFilters(prev=>toggleFilter(prev,key,value));
-  const filterableCell = (key, value, children) => {
-    const active = filters[key]===String(value??"");
-    return <td role="cell" className={`product-cell product-${key}`} data-label={columnLabel(key)}>
-      <button type="button" className="master-cell-filter" aria-pressed={active}
-        title="この内容で絞り込み（再度選択して解除）" onClick={()=>selectCell(key,value)}>{children||"—"}</button>
-    </td>;
-  };
-  const sort = (key) => { if(sortKey===key) setSortDir(d=>-d); else { setSortKey(key); setSortDir(1); } };
-  const filtered = useMemo(()=>filterProducts(products,{query,filters,onlyNegative,showArchived,pendingOnly}),
-    [products,query,filters,onlyNegative,showArchived,pendingOnly]);
-  const sorted = useMemo(()=>sortMaster(filtered,sortKey,sortDir),[filtered,sortKey,sortDir]);
-  const open = (p) => { setF(p||{ name:"", code:"", category:"", origin:"", unit:"kg", price:"", purchasePrice:"", taxRate:8, caseQty:"", qtyPerCase:"", stock:0, note:"" }); setM("edit"); };
-  const openLogs = async p => {
-    if(stockLock.current)return;
-    stockLock.current=true;
-    try {
-      const [stockEvents,statusEvents]=await Promise.all([
-        getStockLogs(p.id),role==='admin'?db.getProductStatusAudit(p.id):Promise.resolve([]),
-      ]);
-      setStockMessage(null);setReceiving({qty:"",supplier:"",note:""});
-      setAdjustQty("");setAdjustReason("");setLogProduct(p);
-      setLogs(stockEvents);setStatusLogs(statusEvents);setM("logs");
-    } catch(e) { alert("在庫履歴の取得エラー: "+e.message); }
-    finally { stockLock.current=false; }
-  };
-  const save = async () => {
-    if (!f.name) { alert("商品名は必須です"); return; }
-    try { await db.saveProduct(f); setProducts(await db.getProducts()); setM(null); }
-    catch(e) { alert("保存エラー: " + e.message); }
-  };
-  const reviewProduct = async product => {
-    if(statusBusy)return;
-    if(!window.confirm(`${product.name} の商品情報を確認済みにします。現在庫は ${product.stock} ${product.unit||''} です。在庫数は変更されません。よろしいですか？`))return;
-    try { setStatusBusy(true); await db.reviewPendingProduct(product.id); setProducts(await db.getProducts()); }
-    catch(e) { alert('確認エラー: '+e.message); } finally { setStatusBusy(false); }
-  };
-  const changeStatus = async (product,archive) => {
-    if(statusBusy)return;
-    const reason=window.prompt(archive?'停用する理由を入力してください':'再開する理由を入力してください');
-    if(reason===null)return;
-    if(!reason.trim()){alert('理由を入力してください');return;}
-    if(!window.confirm(`${product.name} を${archive?'停用':'再開'}します。現在庫 ${product.stock} ${product.unit||''} は変更されず、在庫・取引履歴も残ります。よろしいですか？`))return;
-    try {setStatusBusy(true);await db.setProductArchived(product.id,archive,reason.trim(),Number(product.stock));setProducts(await db.getProducts());}
-    catch(e) { alert('商品状態の変更エラー: ' + e.message); } finally {setStatusBusy(false);}
-  };
-  const deleteProduct = async product => {
-    if(statusBusy)return;
-    const reason=window.prompt('削除する理由を入力してください。削除は取り消せません。');
-    if(reason===null)return;
-    if(!reason.trim()){alert('削除理由を入力してください');return;}
-    if(!window.confirm(`${product.name}（コード: ${product.code||'なし'}）を完全に削除します。\nこの商品の在庫 ${product.stock} ${product.unit||''} は商品一覧と在庫合計からなくなります。\n削除履歴と入出庫履歴は保存されます。よろしいですか？`))return;
-    try {setStatusBusy(true);await db.deleteMisregisteredProduct(product.id,Number(product.stock),reason.trim());setProducts(current=>current.filter(p=>p.id!==product.id));try{setProducts(await db.getProducts());}catch{alert('商品は削除済みです。最新情報の取得に失敗しました。画面を再読み込みしてください。');}}
-    catch(e){alert('削除エラー: '+e.message);}finally{setStatusBusy(false);}
-  };
-  const openDeletedHistory=async()=>{try{setDeletedHistory(await db.getDeletedProductHistory());setM('deletedHistory');}catch(e){alert('削除履歴を取得できません: '+e.message);}};
-  const refreshStock = async (id, label) => {
-    try {
-      const [prods,events] = await Promise.all([db.getProducts(), getStockLogs(id)]);
-      const updated = prods.find(p=>p.id===id);
-      if (!updated) throw new Error("対象商品が見つかりません。");
-      setProducts(prods); setLogProduct(updated); setLogs(events);
-      setStockMessage({tone:"success",text:label+"しました。"});
-    } catch(e) {
-      setStockMessage({tone:"warning",label,text:label+"しました。再登録せず、在庫と履歴を再読込してください。 "+e.message});
-    }
-  };
-  const changeStock = async action => {
-    if(stockLock.current || !logProduct || (stockMessage?.label && action!=="refresh"))return;
-    stockLock.current=true; setStockBusy(true);
-    try {
-      const {id,name}=logProduct;
-      if(action==="refresh")return await refreshStock(id,stockMessage.label);
-      const receive=action==="receive";
-      const label=receive?"入庫を登録":"在庫を調整";
-      const qty=Number(receive?receiving.qty:adjustQty);
-      if(!Number.isFinite(qty) || (receive?qty<=0:!qty) || (!receive&&!adjustReason.trim())){
-        setStockMessage({tone:"error",text:receive?"入庫数量は0より大きくしてください。":"調整数量と理由を入力してください。"});
-        return;
-      }
-      let stock;
-      try {
-        stock=receive ? await receiveStock(id,name,qty,receiving.supplier,receiving.note,user?.id)
-                      : await db.updateStock(id,qty,adjustReason);
-      } catch(e) {
-        setStockMessage({tone:"error",text:e.message+"　結果が不明な場合は履歴を確認してください。"});
-        return;
-      }
-      if(receive)setReceiving({qty:"",supplier:"",note:""});
-      else {setAdjustQty("");setAdjustReason("");}
-      setLogProduct(prev=>({...prev,stock}));
-      setProducts(prev=>prev.map(p=>p.id===id?{...p,stock}:p));
-      await refreshStock(id,label);
-    } finally { stockLock.current=false; setStockBusy(false); }
-  };
-  return <section className="master-view" aria-label="商品マスター一覧">
-    <div className="master-toolbar">
-      <span className="master-count">{filtered.length}件表示 <span>／ 全{products.length}件</span></span>
-      <input type="search" className="workspace-input master-search" aria-label="商品を検索" placeholder="商品名・コード・産地・分類" value={query} onChange={e=>setQuery(e.target.value)}/>
-      <select className="workspace-input" aria-label="商品分類" value={filters.category??"全て"} onChange={e=>{
-        const value=e.target.value;
-        setFilters(prev=>{const next={...prev};if(value==="全て")delete next.category;else next.category=value;return next;});
-      }}>
-        <option>全て</option>
-        {filters.category===""&&<option value="">未設定</option>}
-        {categories.map(category=><option key={category}>{category}</option>)}
-      </select>
-      <div className="product-mobile-sort">
-        <select className="workspace-input" aria-label="商品の並び替え" value={sortKey} onChange={e=>sort(e.target.value)}>
-          {columns.map(([key,label])=><option key={key} value={key}>{label}</option>)}
-        </select>
-        <button type="button" className="workspace-button" onClick={()=>sort(sortKey)}>
-          {sortDir===1?"昇順 ↑":"降順 ↓"}
-        </button>
-      </div>
-      <div className="master-toolbar-actions">
-        {role==='admin'&&<button type="button" className="workspace-button" onClick={openDeletedHistory}>削除履歴</button>}
-        <button type="button" className="workspace-button is-primary" onClick={()=>open(null)}>新規登録</button>
-      </div>
-    </div>
-    <div className="master-filter-row">
-      <label><input type="checkbox" checked={onlyNegative} onChange={e=>setOnlyNegative(e.target.checked)}/>マイナス在庫のみ</label>
-      <label><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/>停用商品を表示</label>
-      {role==='admin'&&<label><input type="checkbox" checked={pendingOnly} onChange={e=>setPendingOnly(e.target.checked)}/>要確認商品のみ</label>}
-      {Object.entries(filters).map(([key,value])=><WorkspaceButton className="master-chip" key={key}
-        onClick={()=>selectCell(key,value)}>{columnLabel(key)}　{value||"未設定"} ×</WorkspaceButton>)}
-      {(query||onlyNegative||showArchived||pendingOnly||Object.keys(filters).length>0)&&<WorkspaceButton
-        onClick={()=>{setQuery("");setFilters({});setOnlyNegative(false);setShowArchived(false);setPendingOnly(false);}}>すべて解除</WorkspaceButton>}
-    </div>
-    {products.some(p=>p.archivedAt&&Number(p.stock)!==0)&&<WorkspaceNotice tone="warning">停用商品にも在庫が残っています。「停用商品を表示」で確認してください。</WorkspaceNotice>}
-    {products.some(p=>p.pendingReview)&&<WorkspaceNotice tone="warning">自動登録された商品 {products.filter(p=>p.pendingReview).length} 件は管理者の確認が必要です。</WorkspaceNotice>}
-    <div className="master-scroll">
-      {sorted.length===0?<div className="history-empty" role="status">{products.length?"該当する商品がありません。":"商品はまだ登録されていません。"}</div>:
-      <table className="master-table product-table" role="table" aria-label="商品一覧">
-        <thead role="rowgroup"><tr role="row">
-          {columns.map(([key,label])=><th key={key} role="columnheader" scope="col"
-            aria-sort={key===sortKey?(sortDir===1?"ascending":"descending"):undefined}>
-            <button type="button" className="master-sort" onClick={()=>sort(key)}>
-              {label}{sortKey===key&&(sortDir===1?" ↑":" ↓")}
-            </button>
-          </th>)}
-          <th role="columnheader" scope="col">操作</th>
-        </tr></thead>
-        <tbody role="rowgroup">
-          {sorted.map(product=>{
-            const margin = productMargin(product);
-            const expanded = expandedProduct===product.id;
-            return <tr key={product.id} role="row" className={expanded?"is-expanded":undefined}>
-              {filterableCell("code",product.code,product.code)}
-              {filterableCell("category",product.category,product.category)}
-              {filterableCell("name",product.name,product.name)}
-              {filterableCell("origin",product.origin,product.origin)}
-              {filterableCell("unit",product.unit,product.unit)}
-              <td role="cell" className="product-cell product-purchasePrice metric" data-label="仕入単価">{product.purchasePrice?fm(product.purchasePrice)+"円":"—"}</td>
-              <td role="cell" className="product-cell product-price metric" data-label="販売単価">{product.price?fm(product.price)+"円":"—"}</td>
-              <td role="cell" className={`product-cell product-margin metric${margin===null?"":margin<0?" is-negative":margin>=20?" is-profit":" is-low-margin"}`} data-label="利益率">{margin!==null ? margin+"%" : "—"}</td>
-              {filterableCell("taxRate",product.taxRate,product.taxRate + "%")}
-              <td role="cell" className={`product-cell product-stock metric${Number(product.stock)<0?" is-negative":""}`} data-label="在庫">{product.stock==null||product.stock===""?"—":fm(product.stock)}<span className="product-stock-unit"> {product.unit}</span></td>
-              <td role="cell" className="product-actions">
-                <button type="button" className="workspace-button product-expand" aria-expanded={expanded}
-                  aria-label={`${product.code||product.name} の詳細・操作`} onClick={()=>setExpandedProduct(expanded?null:product.id)}>
-                  {expanded?"詳細を閉じる":"詳細"}
-                </button>
-                <div className="master-row-actions">
-                  <button type="button" className="workspace-button" onClick={()=>openLogs(product)}>履歴・入庫</button>
-                  <button type="button" className="workspace-button" onClick={()=>open(product)}>編集</button>
-                  {product.pendingReview&&<span className="history-warning">要確認</span>}
-                  {product.pendingReview&&role==='admin'&&<button type="button" className="workspace-button" disabled={statusBusy} onClick={()=>reviewProduct(product)}>確認完了</button>}
-                  {product.archivedAt&&<span>停用済み</span>}
-                  {role==='admin'&&<button type="button" className="workspace-button" disabled={statusBusy} onClick={()=>changeStatus(product,!product.archivedAt)}>{product.archivedAt?'再開':'停用'}</button>}
-                  {role==='admin'&&<button type="button" className="workspace-button is-danger" disabled={statusBusy} onClick={()=>deleteProduct(product)}>削除</button>}
-                </div>
-                {!expanded&&(product.archivedAt||product.pendingReview)&&<span className="product-compact-status history-warning">{product.archivedAt?'停用済み':'要確認'}</span>}
-              </td>
-            </tr>;
-          })}
-        </tbody>
-      </table>}
-    </div>
-    {m==='deletedHistory'&&<Modal title="削除した商品の履歴" onClose={()=>setM(null)} maxW={640}>
-      <p>最新100件を表示します。</p>{deletedHistory.length===0&&<p>削除履歴はありません。</p>}
-      {deletedHistory.map(d=><div key={d.product_id} style={{borderBottom:'1px solid #e5e7eb',padding:'10px 0',fontSize:12}}><strong>{d.product_name}（{d.product_code||'コードなし'}）</strong><div>{new Date(d.deleted_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})} · {d.actor_email} · {d.reason}</div><div>削除時の在庫: {d.stock} {d.unit}</div><div>保存された入出庫履歴</div>{d.stock_events.map(e=><div key={e.id}>{new Date(e.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})} · {e.change} {d.unit} · {e.actor_email||'担当不明'} · {e.reason}</div>)}{d.status_events.map(e=><div key={e.id}>{new Date(e.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})} · {e.archived?'停用':'再開'} · {e.actor_email} · {e.reason}</div>)}</div>)}
-    </Modal>}
-    {m==="logs"&&logProduct&&<Modal title={"📦 履歴・入庫: " + logProduct.name} onClose={()=>{if(!stockLock.current)setM(null);}} maxW={540}>
-      {stockMessage&&<WorkspaceNotice tone={stockMessage.tone}>
-        <span>{stockMessage.text}</span>
-        {stockMessage.label&&<WorkspaceButton disabled={stockBusy} onClick={()=>changeStock("refresh")}>再読込</WorkspaceButton>}
-      </WorkspaceNotice>}
-      {role==='admin'&&statusLogs.length>0&&<div style={{fontSize:12,marginBottom:12}}><strong>停用・再開履歴</strong>{statusLogs.map((event,i)=><div key={i} style={{padding:'4px 0'}}>{new Date(event.created_at).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})} · {event.archived?'停用':'再開'} · {event.actor_email} · {event.reason} · 在庫 {event.stock_at_change} {logProduct.unit}</div>)}</div>}
-      <div style={{ marginBottom:12, display:"flex", justifyContent:"space-between" }}>
-        <span style={{ fontSize:14 }}>{"現在庫: "}<strong style={{ fontSize:18, color:Number(logProduct.stock)<0?"#dc2626":"#111" }}>{fm(logProduct.stock) + " " + logProduct.unit}</strong></span>
-      </div>
-      <div style={{ background:"#f0fdf4", border:"1px solid #86efac", borderRadius:8, padding:12, marginBottom:14 }}>
-        <div style={{ fontWeight:500, fontSize:13, marginBottom:8 }}>📥 入庫登録</div>
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8, marginBottom:8 }}>
-          <Field label="入庫数量 *"><input disabled={stockBusy} style={INP} type="number" value={receiving.qty} onChange={e=>updR("qty",e.target.value)} placeholder="例: 50"/></Field>
-          <Field label="仕入先"><input disabled={stockBusy} style={INP} value={receiving.supplier} onChange={e=>updR("supplier",e.target.value)} placeholder="〇〇水産"/></Field>
-        </div>
-        <Field label="備考"><input disabled={stockBusy} style={INP} value={receiving.note} onChange={e=>updR("note",e.target.value)} placeholder="任意"/></Field>
-        <Btn variant="green" disabled={stockBusy||!!stockMessage?.label} onClick={()=>changeStock("receive")} style={{ marginTop:8 }}>✅ 入庫確定</Btn>
-      </div>
-      <div style={{ fontWeight:500, fontSize:12, color:"#6b7280", marginBottom:6 }}>入出庫履歴</div>
-      <div style={{ maxHeight:260, overflowY:"auto", border:"1px solid #f0f0f0", borderRadius:6 }}>
-        {logs.length===0&&<div style={{ textAlign:"center", padding:20, color:"#9ca3af", fontSize:13 }}>履歴がありません</div>}
-        {logs.map((log,i)=><div key={i} style={{ display:"flex", justifyContent:"space-between", padding:"7px 10px", borderBottom:"1px solid #f9f9f9", fontSize:12 }}>
-          <div>
-            <span style={{ color:log.change<0?"#dc2626":"#16a34a", fontWeight:600 }}>{(log.change>0?"+":"") + log.change + " " + logProduct.unit}</span>
-            <span style={{ color:"#9ca3af", marginLeft:8 }}>{log.reason}</span>
-          </div>
-          <span style={{ color:"#9ca3af" }}>{log.created_at?.slice(0,16).replace("T"," ")}</span>
-        </div>)}
-      </div>
-      <div style={{ marginTop:10 }}>
-        <Field label="手動調整（±数量）">
-          <div style={{ display:"flex", gap:8 }}>
-            <input disabled={stockBusy} aria-label="調整理由" style={{...INP,flex:1}} value={adjustReason} onChange={e=>setAdjustReason(e.target.value)} placeholder="調整理由（必須）"/>
-            <input disabled={stockBusy} id="adj-qty" type="number" value={adjustQty} onChange={e=>setAdjustQty(e.target.value)} placeholder="例: -5 または +10" style={{ ...INP, flex:1 }}/>
-            <Btn small variant="primary" disabled={stockBusy||!!stockMessage?.label} onClick={()=>changeStock("adjust")}>調整</Btn>
-          </div>
-        </Field>
-      </div>
-    </Modal>}
-    {m==="edit"&&<Modal title={f.id?"商品編集":"商品登録"} onClose={()=>setM(null)}>
-      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
-        <Field label="商品コード"><input style={INP} value={f.code||""} onChange={e=>upd("code",e.target.value)} placeholder="FG-001"/></Field>
-        <Field label="分類">
-          <input style={INP} list="product-category-list" value={f.category||""} onChange={e=>upd("category",e.target.value)} placeholder="ふぐ類 / アワビ など"/>
-          <datalist id="product-category-list">{[...new Set([...categories,"ふぐ類","赤貝","サザエ","蛤","アサリ","アワビ","ホタテ","蟹類","あんこう","うなぎ"])].map(c=><option key={c} value={c}/>)}</datalist>
-        </Field>
-        <Field label="商品名 *"><input style={INP} value={f.name||""} onChange={e=>upd("name",e.target.value)} placeholder="韓国産養殖活アワビ"/></Field>
-        <Field label="産地"><input style={INP} value={f.origin||""} onChange={e=>upd("origin",e.target.value)} placeholder="韓国産"/></Field>
-        <Field label="単位"><input style={INP} value={f.unit||""} onChange={e=>upd("unit",e.target.value)} placeholder="kg"/></Field>
-        <Field label="仕入単価（円）"><input style={INP} type="number" value={f.purchasePrice||""} onChange={e=>upd("purchasePrice",e.target.value)}/></Field>
-        <Field label="販売単価（円）"><input style={INP} type="number" value={f.price||""} onChange={e=>upd("price",e.target.value)}/></Field>
-        <Field label="税率"><select style={SEL} value={f.taxRate||8} onChange={e=>upd("taxRate",Number(e.target.value))}><option value={8}>8%（軽減税率）</option><option value={10}>10%（標準税率）</option></select></Field>
-        <Field label="ケース入数"><input style={INP} type="number" value={f.qtyPerCase||""} onChange={e=>upd("qtyPerCase",e.target.value)}/></Field>
-        <Field label="現在庫（在庫操作から変更）"><input style={{ ...INP, background:"#f3f4f6" }} type="number" value={f.stock||0} readOnly/></Field>
-      </div>
-      <Field label="備考"><input style={{ ...INP, marginTop:4 }} value={f.note||""} onChange={e=>upd("note",e.target.value)}/></Field>
-      <div style={{ display:"flex", gap:8, marginTop:14, justifyContent:"flex-end" }}>
-        <Btn onClick={()=>setM(null)}>キャンセル</Btn>
-        <Btn variant="primary" onClick={save}>保存</Btn>
-      </div>
-    </Modal>}
-  </section>;
-}
-
-function CustomersView({ customers, setCustomers, initialMissing=false }) {
-  const [query,setQuery]=useState("");
-  const [missingCode,setMissingCode]=useState(initialMissing);
-  const [order,setOrder]=useState({key:null,direction:1});
-  const customerColumns=[["code","コード"],["name","顧客名"],["addr","住所"],["contact","担当者"],["tel","電話"]];
-  const sort=key=>setOrder(prev=>({key,direction:key&&prev.key===key?-prev.direction:1}));
-  const visible=useMemo(()=>{
-    const matches=masterSearch(query,["name","code","addr","contact","tel"]);
-    const filtered=customers.filter(c=>(!missingCode||!String(c.code??"").trim())&&matches(c));
-    return order.key ? sortMaster(filtered,order.key,order.direction) : filtered;
-  },[customers,query,missingCode,order]);
-  const [m, setM] = useState(null);
-  const [f, setF] = useState({});
-  const [notice,setNotice] = useState(null);
-  const [formError,setFormError] = useState("");
-  const [saving,setSaving] = useState(false);
-  const upd = (k,v) => setF(x=>({...x,[k]:v}));
-  const open = (c) => { setFormError("");setF(c||{ name:"", code:"", addr:"", contact:"", tel:"", bank:"", dueDays:30, note:"" }); setM("edit"); };
-  const save = async () => {
-    if (saving) return;
-    if (!f.name) { setFormError("顧客名は必須です"); return; }
-    setSaving(true);
-    setFormError("");
-    try {
-      await db.saveCustomer(f);
-      setM(null);
-      try {
-        setCustomers(await db.getCustomers());
-        setNotice({tone:"success",text:"顧客情報を保存しました。"});
-      } catch {
-        setNotice({tone:"warning",text:"顧客情報は保存済みです。最新の一覧を表示するには再読み込みしてください。"});
-      }
-    } catch (error) {
-      setFormError("顧客情報を保存できませんでした。 "+error.message);
-    } finally { setSaving(false); }
-  };
-  const del = async (id) => {
-    if (!confirm("削除しますか？")) return;
-    try {
-      await db.deleteCustomer(id);
-      setCustomers(current=>current.filter(c=>c.id!==id));
-      setNotice({tone:"success",text:"顧客情報を削除しました。"});
-    } catch (error) {
-      setNotice({tone:"error",text:"顧客情報を削除できませんでした。 "+error.message});
-    }
-  };
-  return <section className="master-view" aria-label="顧客マスター一覧">
-    <div className="master-toolbar">
-      <span className="master-count">{visible.length}件表示 <span>／ 全{customers.length}件</span></span>
-      <input className="workspace-input master-search" type="search" aria-label="顧客を検索" placeholder="顧客名・コード・電話・住所・担当者" value={query} onChange={e=>setQuery(e.target.value)}/>
-      <label><input type="checkbox" checked={missingCode} onChange={e=>setMissingCode(e.target.checked)}/> PCAコード未設定のみ</label>
-      <div className="product-mobile-sort">
-        <select className="workspace-input" aria-label="顧客の並び替え" value={order.key||""} onChange={e=>sort(e.target.value)}>
-          <option value="">標準</option>
-          {customerColumns.map(([key,label])=><option key={key} value={key}>{label}</option>)}
-        </select>
-        <WorkspaceButton disabled={!order.key} onClick={()=>sort(order.key)}>{order.direction===1?"昇順 ↑":"降順 ↓"}</WorkspaceButton>
-      </div>
-      <button type="button" className="workspace-button is-primary" onClick={()=>open(null)}>新規登録</button>
-    </div>
-    {notice&&<WorkspaceNotice tone={notice.tone}>{notice.text}
-      <button type="button" className="workspace-icon-button" aria-label="通知を閉じる" onClick={()=>setNotice(null)}><WorkspaceIcon name="close"/></button>
-    </WorkspaceNotice>}
-    <div className="master-scroll">
-      {!visible.length?<div className="history-empty" role="status">{customers.length?"該当する顧客がありません。":"顧客はまだ登録されていません。"}</div>:
-      <table className="master-table customer-table" role="table" aria-label="顧客一覧">
-        <thead role="rowgroup"><tr role="row">
-          {customerColumns.map(([key,label])=><th key={key} role="columnheader" scope="col"
-            aria-sort={key===order.key?(order.direction===1?"ascending":"descending"):undefined}>
-            <button type="button" className="master-sort" onClick={()=>sort(key)}>{label}{key===order.key&&(order.direction===1?" ↑":" ↓")}</button>
-          </th>)}
-          <th role="columnheader" scope="col">操作</th>
-        </tr></thead>
-        <tbody role="rowgroup">
-          {visible.map(customer=><tr key={customer.id} role="row">
-            <td role="cell" className="customer-code"><span>コード</span>{customer.code||"—"}</td>
-            <td role="cell" className="customer-name">{customer.name}</td>
-            <td role="cell" className="customer-address"><span>住所</span>{customer.addr||"—"}</td>
-            <td role="cell" className="customer-contact"><span>担当者</span>{customer.contact||"—"}</td>
-            <td role="cell" className="customer-tel"><span>電話</span>{customer.tel||"—"}</td>
-            <td role="cell" className="customer-actions">
-              <div className="master-row-actions">
-                <button type="button" className="workspace-button" onClick={()=>open(customer)}>編集</button>
-                <button type="button" className="workspace-button is-danger" onClick={()=>del(customer.id)}>削除</button>
-              </div>
-            </td>
-          </tr>)}
-        </tbody>
-      </table>}
-    </div>
-    {m==="edit"&&<Modal title={f.id?"顧客編集":"顧客登録"} onClose={()=>setM(null)}>
-      {formError&&<WorkspaceNotice tone="error">{formError}</WorkspaceNotice>}
-      <div className="document-form-grid" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
-        <Field label="顧客コード"><input style={INP} value={f.code||""} onChange={e=>upd("code",e.target.value)} placeholder="C001"/></Field>
-        <Field label="顧客名 *"><input style={INP} value={f.name||""} onChange={e=>upd("name",e.target.value)} placeholder="サンプル商店"/></Field>
-        <Field label="住所"><input style={INP} value={f.addr||""} onChange={e=>upd("addr",e.target.value)}/></Field>
-        <Field label="担当者"><input style={INP} value={f.contact||""} onChange={e=>upd("contact",e.target.value)}/></Field>
-        <Field label="TEL"><input style={INP} value={f.tel||""} onChange={e=>upd("tel",e.target.value)}/></Field>
-        <Field label="支払いサイト（日）"><input style={INP} type="number" value={f.dueDays||30} onChange={e=>upd("dueDays",e.target.value)}/></Field>
-      </div>
-      <Field label="振込先（請求書デフォルト）"><input style={{ ...INP, marginTop:4 }} value={f.bank||""} onChange={e=>upd("bank",e.target.value)}/></Field>
-      <Field label="備考"><input style={{ ...INP, marginTop:4 }} value={f.note||""} onChange={e=>upd("note",e.target.value)}/></Field>
-      <div style={{ display:"flex", gap:8, marginTop:14, justifyContent:"flex-end" }}>
-        <Btn onClick={()=>setM(null)}>キャンセル</Btn>
-        <button type="button" className="workspace-button is-primary" onClick={save} disabled={saving}>{saving?"保存中…":"保存"}</button>
-      </div>
-    </Modal>}
-  </section>;
 }
 
 function SealUploader({ label, value, onChange }) {
@@ -1878,7 +1493,7 @@ function BusinessApp({session,role,owner}) {
             </>}
           </nav>
           <div className="workspace-master-content">
-            {masterTab==='customers'?<CustomersView key={routeFilter} initialMissing={routeFilter==="missingCode"} customers={customers} setCustomers={setCustomers}/>
+            {masterTab==='customers'?<CustomersView userId={user.id} key={user.id+":"+routeFilter+":"+!!previewUser} initialMissing={routeFilter==="missingCode"} customers={customers} setCustomers={setCustomers}/>
               :effectiveRole==='admin'?(masterTab==='events'?<InputEventsPanel db={db}/>:<SettingsView co={co} setCo={setCo}/>)
               :<WorkspaceNotice tone="warning">管理者権限が必要です。</WorkspaceNotice>}
           </div>
@@ -1890,8 +1505,8 @@ function BusinessApp({session,role,owner}) {
         {tab==="operations"&&<OperationsView key={previewUser?.user_id||'admin'} db={db} products={products} documents={visibleHistory} role={effectiveRole} onDocumentsRefresh={async()=>setHistory(await db.getDocuments())}/>}
         {tab==="approvals"&&owner&&!previewUser&&<LoginApprovals db={db} ownerId={userId}/>}
         {tab==="stocktake"&&effectiveRole==="admin"&&<Stocktake guard={stocktakeGuard} db={db} setProducts={setProducts}/>}
-        {tab==="products"&&<ProductsView key={routeFilter} initialPending={routeFilter==="pending"} initialNegative={routeFilter==="negative"} products={products} setProducts={setProducts} user={user} role={effectiveRole}/>}
-        {tab==="customers"&&<CustomersView customers={customers} setCustomers={setCustomers}/>}
+        {tab==="products"&&<ProductsView key={user.id+":"+routeFilter+":"+!!previewUser} initialPending={routeFilter==="pending"} initialNegative={routeFilter==="negative"} products={products} setProducts={setProducts} user={user} layoutUserId={user.id} role={effectiveRole}/>}
+        {tab==="customers"&&<CustomersView userId={user.id} customers={customers} setCustomers={setCustomers}/>}
         {tab==="settings"&&<SettingsView co={co} setCo={setCo}/>}
       </div>
     </main>

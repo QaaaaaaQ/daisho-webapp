@@ -1,9 +1,11 @@
+import {DateShortcuts} from './DateShortcuts.jsx';
 import {noFilters,filterError} from '../lib/sales-workspace.js';
 
 export function HistoryFilters({extra,onChange,staff,fromMonth,toMonth}) {
   const bind=key=>({value:extra[key],onChange:e=>onChange({...extra,[key]:e.target.value}),className:'workspace-input'});
   const error=filterError(extra);
   return <div className="history-advanced" id="history-advanced">
+    <DateShortcuts from={extra.from} to={extra.to} onChange={range=>onChange({...extra,...range})}/>
     <label>開始日<input type="date" {...bind('from')}/></label>
     <label>終了日<input type="date" {...bind('to')}/></label>
     <label>税込金額・下限<input type="number" min="0" placeholder="円" {...bind('min')}/></label>

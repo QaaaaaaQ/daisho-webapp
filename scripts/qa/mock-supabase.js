@@ -16,11 +16,20 @@ export const db={
  invoiceDeliveryNotes:async(ids,doc)=>{
   window.__requests.push({p_action:'invoice',ids});
   const notes=data().docs.filter(d=>ids.includes(d.id));
-  const inv={...notes[0],id:'invoice',doc_type:'請求書',doc_no:'INV-01',items:doc.items,source_document_ids:ids};
+  const number=window.__requests.filter(r=>r.p_action==='invoice').length;
+  const inv={...notes[0],id:'invoice'+number,doc_type:'請求書',doc_no:'INV-0'+number,items:doc.items||notes[0].items,source_document_ids:ids};
   notes.forEach(note=>note.converted_to_document_id=inv.id);
   data().docs.unshift(inv);
   return mapDocument(inv);
- },getProducts:async()=>clone(data().products).map(p=>({...p,taxRate:p.tax_rate})),
+ },
+ saveProduct:async product=>{
+   window.__requests.push({p_action:'product'});
+   data().products.push({...product,id:'test-product',tax_rate:product.taxRate});
+ },
+ getProducts:async()=>{
+   if(data().failProducts)throw new Error('test products failure');
+   return clone(data().products).map(p=>({...p,taxRate:p.tax_rate}));
+ },
   isLoginOwner:async()=>false,getProductStatusAudit:async()=>[],recordInputEvent:async e=>{(data().audit??=[]).push(e)},
   getUserRole:async()=>'admin',getInventory:async()=>({locations:[],lots:[],reservations:[]}),getPayments:async()=>[],listUsers:async()=>[{user_id:data().session.user.id,email:'test@example.invalid',role:'admin'}],
  getCustomers:async()=>data().customers||[{id:'c1',name:'Demo buyer 1',code:'C-001'}],getCompany:async()=>({name:'DAISHO / TEST DATA',adminEmails:'test@example.invalid',logoImg:'',sealImg:'',personSealImg:''}),
