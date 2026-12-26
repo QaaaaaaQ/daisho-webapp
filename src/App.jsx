@@ -962,7 +962,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           <WorkspaceIcon name="download"/>出力
         </button>
       </div>
-      {exportOpen&&<HistoryExportPanel count={bulkDocs.length} {...{downloadAllBillingDetails,previewMode,loading,
+      {exportOpen&&<HistoryExportPanel userId={user.id} count={bulkDocs.length} {...{downloadAllBillingDetails,previewMode,loading,
         batchBusy,loadError,batchResult,bulkDownloading,pcaFromMonth,pcaToMonth,setPcaFromMonth,setPcaToMonth,
         clearCheck,history,customers,products,announce}}/>}
       {batchResult&&<WorkspaceNotice tone={batchResult.history||batchResult.pdf?'warning':'success'}>
@@ -1343,39 +1343,22 @@ function BusinessApp({session,role,owner}) {
   }, [userId]);
 
   useEffect(()=>{
-    if (!session) return;
-    let active=true;
-    setHistoryLoading(true);
-    (async()=>{
-      try {
-        const [docs, prods, custs] = await Promise.all([db.getDocuments(), db.getProducts(), db.getCustomers()]);
-        if(!active)return;
-        setHistory(docs||[]);
-        setProducts(prods||[]);
-        setCustomers(custs||[]);
-
-        setLoadError("");
-      } catch(e) { if(active)setLoadError(e.message); }
-      finally { if(active)setHistoryLoading(false); }
-    })();
-    return ()=>{active=false;};
-  }, [session,previewUser]);
-
-  useEffect(()=>{
-    if (!session) return;
-    let active=true;
-    let refreshing=false;
-    let lastRefreshAt=Date.now();
+    if(!session)return;
+    let active=true,refreshing=false,lastRefreshAt=0;
     const refreshHistory=async()=>{
       if(!active||refreshing||Date.now()-lastRefreshAt<3000)return;
       refreshing=true;
       lastRefreshAt=Date.now();
+      setHistoryLoading(true);
       try{
-        const [docs,prods]=await Promise.all([db.getDocuments(),db.getProducts()]);
-        if(active){setHistory(docs||[]);setProducts(prods||[]);setLoadError("");}
-      }catch(e){if(active)setLoadError(e.message);}
-      finally{refreshing=false;}
+        const [docs,prods,custs]=await Promise.all([db.getDocuments(),db.getProducts(),db.getCustomers()]);
+        if(!active)return;
+        setHistory(docs);setProducts(prods);setCustomers(custs);
+        setLoadError("");
+      }catch(e){if(active)setLoadError(e.message||"データを取得できませんでした。");}
+      finally{refreshing=false;if(active)setHistoryLoading(false);}
     };
+    void refreshHistory();
     const refreshWhenVisible=()=>{if(document.visibilityState==="visible")void refreshHistory();};
     window.addEventListener("focus",refreshWhenVisible);
     document.addEventListener("visibilitychange",refreshWhenVisible);
@@ -1502,7 +1485,12 @@ function BusinessApp({session,role,owner}) {
 
         {tab==="chat"&&<ChatView key={previewUser?.user_id||'admin'} co={co} products={products} customers={customers} history={visibleHistory} setHistory={setHistory} setProducts={setProducts} setCustomers={setCustomers} user={user}/>}
         {tab==="history"&&<HistoryErrorBoundary key={(previewUser?.user_id||'admin')+(routeFilter||"active")} onHome={()=>setTab("home")}><HistoryView loading={historyLoading} loadError={loadError} initialStatus={routeFilter||"active"} history={visibleHistory} setHistory={setHistory} co={co} products={products} setProducts={setProducts} customers={customers} setCustomers={setCustomers} user={user} role={effectiveRole} previewMode={!!previewUser}/></HistoryErrorBoundary>}
-        {tab==="operations"&&<OperationsView key={previewUser?.user_id||'admin'} db={db} products={products} documents={visibleHistory} role={effectiveRole} onDocumentsRefresh={async()=>setHistory(await db.getDocuments())}/>}
+        {tab==="operations"&&<OperationsView key={previewUser?.user_id||'admin'} db={db} products={products} documents={visibleHistory} role={effectiveRole}
+          previewMode={!!previewUser} sourceBlocked={historyLoading||!!loadError}
+          onDocumentsRefresh={async()=>{
+            const [docs,prods]=await Promise.all([db.getDocuments(),db.getProducts()]);
+            setHistory(docs);setProducts(prods);
+          }}/>}
         {tab==="approvals"&&owner&&!previewUser&&<LoginApprovals db={db} ownerId={userId}/>}
         {tab==="stocktake"&&effectiveRole==="admin"&&<Stocktake guard={stocktakeGuard} db={db} setProducts={setProducts}/>}
         {tab==="products"&&<ProductsView key={user.id+":"+routeFilter+":"+!!previewUser} initialPending={routeFilter==="pending"} initialNegative={routeFilter==="negative"} products={products} setProducts={setProducts} user={user} layoutUserId={user.id} role={effectiveRole}/>}

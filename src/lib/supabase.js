@@ -1,3 +1,4 @@
+import {readAll,joinAllocations} from './read-all.js';
 import { createClient } from "@supabase/supabase-js";
 import { directSale, normalizeDocument, validateDocument } from "./domain.js";
 import { createWorkflowClient, mapDocument } from "./workflow-client.js";
@@ -31,11 +32,12 @@ export function isEmployeePreview() { return Boolean(previewActorId); }
 const dbImpl = {
   // ── Documents ──────────────────────────────────────────────
   async getDocuments() {
-    let query = supabase.from("documents").select("*,inventory_reservations(status)").order("created_at", { ascending: false });
-    if(previewActorId) query=query.eq('created_by',previewActorId);
-    const { data, error } = await query;
-    if (error) throw error;
-    return (data || []).map(normalizeDoc);
+    const actorId=previewActorId;
+    const rows=await readAll('書類',()=>{
+      const q=supabase.from('documents').select('*,inventory_reservations(status)',{count:'exact'}).order('created_at',{ascending:false});
+      return actorId?q.eq('created_by',actorId):q;
+    });
+    return rows.map(normalizeDoc);
   },
   async saveDocument(doc, user) {
     if(!user?.id)throw new Error("\u30ed\u30b0\u30a4\u30f3\u304c\u5fc5\u8981\u3067\u3059");
@@ -85,9 +87,8 @@ const dbImpl = {
 
   // ── Products ───────────────────────────────────────────────
   async getProducts() {
-    const { data, error } = await supabase.from("products").select("*").order("code");
-    if (error) throw error;
-    return (data || []).map(function(r) {
+    const data=await readAll('商品',()=>supabase.from('products').select('*',{count:'exact'}).order('code'));
+    return data.map(function(r) {
       return { id: r.id, code: r.code, name: r.name, origin: r.origin, unit: r.unit,
         price: r.price, purchasePrice: r.purchase_price, category: r.category,
         taxRate: r.tax_rate, caseQty: r.case_qty, qtyPerCase: r.qty_per_case,
@@ -137,8 +138,7 @@ const dbImpl = {
     if(error)throw error;return data||[];
   },
   async getStocktakeLots() {
-    const {data,error}=await supabase.from('inventory_lots').select('product_id');
-    if(error)throw error;
+    const data=await readAll('棚卸ロット',()=>supabase.from('inventory_lots').select('id,product_id',{count:'exact'}));
     return new Set(data.map(row=>row.product_id));
   },
   async stocktakeHistory(month) {
@@ -169,12 +169,11 @@ const dbImpl = {
   async getInventory() {
     const actorId=previewActorId;
     const [locations,lots,reservations]=await Promise.all([
-      supabase.from('inventory_locations').select('*').eq('active',true).order('name'),
-      supabase.from('inventory_lots').select('*,products(id,code,name,unit),inventory_locations(id,name)').order('expires_on',{ascending:true,nullsFirst:false}),
-      supabase.from('inventory_reservations').select('*,documents(doc_no,customer,created_by),products(name,code),inventory_locations(name)').order('created_at',{ascending:false})
+      readAll('倉庫',()=>supabase.from('inventory_locations').select('*',{count:'exact'}).eq('active',true).order('name')),
+      readAll('ロット',()=>supabase.from('inventory_lots').select('*,products(id,code,name,unit),inventory_locations(id,name)',{count:'exact'}).order('expires_on',{ascending:true,nullsFirst:false})),
+      readAll('在庫予約',()=>supabase.from('inventory_reservations').select('*,documents(doc_no,customer,created_by),products(name,code),inventory_locations(name)',{count:'exact'}).order('created_at',{ascending:false}))
     ]);
-    for(const result of [locations,lots,reservations])if(result.error)throw result.error;
-    return {locations:locations.data||[],lots:lots.data||[],reservations:(reservations.data||[]).map(r=>actorId && r.documents?.created_by!==actorId ? {...r,documents:null} : r)};
+    return {locations,lots,reservations:reservations.map(r=>actorId && r.documents?.created_by!==actorId ? {...r,documents:null} : r)};
   },
   async createInventoryLocation(name) {
     const {data,error}=await supabase.rpc('create_inventory_location',{p_name:name}); if(error)throw error; return data;
@@ -190,9 +189,11 @@ const dbImpl = {
   },
   async getPayments() {
     const actorId=previewActorId;
-    const {data,error}=await supabase.from('payments').select('*,payment_allocations(id,document_id,amount,documents(doc_no,customer,created_by))').order('payment_date',{ascending:false});
-    if(error)throw error;
-    return (data||[]).map(p=>actorId ? {...p,payment_allocations:(p.payment_allocations||[]).map(a=>a.documents?.created_by!==actorId?{...a,documents:null}:a)} : p);
+    const [payments,allocations]=await Promise.all([
+      readAll('入金',()=>supabase.from('payments').select('id,payment_date,payer,amount,reference',{count:'exact'}).order('payment_date',{ascending:false})),
+      readAll('割当',()=>supabase.from('payment_allocations').select('id,payment_id,document_id,amount,documents(doc_no,customer,created_by)',{count:'exact'}).order('created_at'))
+    ]);
+    return joinAllocations(payments,allocations,actorId);
   },
   async createManualPayment(payment) {
     const key=`daisho-manual-payment:${payment.date}:${String(payment.payer).trim().normalize('NFKC')}:${Number(payment.amount)}:${String(payment.reference||'').trim().normalize('NFKC')}`;
@@ -223,9 +224,8 @@ const dbImpl = {
 
   // ── Customers ──────────────────────────────────────────────
   async getCustomers() {
-    const { data, error } = await supabase.from("customers").select("*").order("code");
-    if (error) throw error;
-    return (data || []).map(function(r) {
+    const data=await readAll('顧客',()=>supabase.from('customers').select('*',{count:'exact'}).order('code'));
+    return data.map(function(r) {
       return { id: r.id, code: r.code, name: r.name, addr: r.addr, contact: r.contact,
         tel: r.tel, bank: r.bank, dueDays: r.due_days, note: r.note, documentCategory:r.document_category };
     });

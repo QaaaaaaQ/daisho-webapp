@@ -31,7 +31,24 @@ export const db={
    return clone(data().products).map(p=>({...p,taxRate:p.tax_rate}));
  },
   isLoginOwner:async()=>false,getProductStatusAudit:async()=>[],recordInputEvent:async e=>{(data().audit??=[]).push(e)},
-  getUserRole:async()=>'admin',getInventory:async()=>({locations:[],lots:[],reservations:[]}),getPayments:async()=>[],listUsers:async()=>[{user_id:data().session.user.id,email:'test@example.invalid',role:'admin'}],
+  getUserRole:async()=>'admin',getInventory:async()=>({
+    locations:[{id:'L',name:'テスト'}],lots:[],reservations:clone(data().reservations||[])
+  }),
+  inventoryWorkflow:async(action,document_id)=>{
+    window.__requests.push({p_action:action,document_id});
+    data().reservations=[{id:'r',document_id,status:action==='reserve'?'reserved':'shipped',quantity_kg:1,case_count:1}];
+  },
+  getPayments:async()=>{
+    data().paymentReads=(data().paymentReads||0)+1;
+    if(data().failPayments)throw new Error('test payments failure');
+    return clone(data().payments||[]);
+  },
+  allocatePayment:async(paymentId,docId,amount)=>{
+    window.__requests.push({p_action:'allocate'});
+    const doc=data().docs.find(d=>d.id===docId);
+    data().payments.find(p=>p.id===paymentId).payment_allocations.push({id:'test',amount,documents:doc});
+  },
+  listUsers:async()=>[{user_id:data().session.user.id,email:'test@example.invalid',role:'admin'}],
  getCustomers:async()=>data().customers||[{id:'c1',name:'Demo buyer 1',code:'C-001'}],getCompany:async()=>({name:'DAISHO / TEST DATA',adminEmails:'test@example.invalid',logoImg:'',sealImg:'',personSealImg:''}),
  voidDocument:async(id,reason,reverseStock=false)=>{
   window.__requests.push({p_action:'void',p_payload:{id,reason,reverseStock}});
