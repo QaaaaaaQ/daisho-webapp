@@ -1,3 +1,4 @@
+import {toggleFilter} from '../lib/master-list.js';
 import {useEffect,useRef,useState} from 'react';
 import {WorkspaceButton} from '../design-system/components.jsx';
 import {normalizeLayout,moveColumn,displayColumns} from '../lib/table-layout.js';
@@ -125,4 +126,19 @@ export function CellFilter({active,value,onClick}) {
 export function FilterChips({filters,labels,toggle}) {
   return Object.entries(filters).map(([key,value])=><WorkspaceButton className="master-chip" key={key}
     onClick={()=>toggle(key,value)}>{labels[key]}　{value||'未設定'} ×</WorkspaceButton>);
+}
+
+// Compare the displayed text exactly. Amounts and other numeric values are read-only.
+export function useCellFilters(labels,read) {
+  const [filters,setFilters]=useState({});
+  const toggle=(key,value)=>setFilters(prev=>toggleFilter(prev,key,value));
+  const matches=row=>Object.entries(filters).every(([k,v])=>String(read(row,k)??'')===v);
+  function cell(row,key){
+    const value=String(read(row,key)??'');
+    if(!value||/^[+-]?[\d,]+(?:\.\d+)?$/.test(value.normalize('NFKC').trim()))return value||'—';
+    return <CellFilter value={value} active={filters[key]===value}
+      onClick={e=>{e.stopPropagation();toggle(key,value);}}/>;
+  }
+  return {filters,cell,matches,reset:()=>setFilters({}),chips:Object.keys(filters).length>0&&
+    <div className="inline-filters"><FilterChips filters={filters} labels={labels} toggle={toggle}/></div>};
 }

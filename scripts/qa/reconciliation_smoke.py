@@ -1,4 +1,4 @@
-"""Offline UI regression. Run QA_MOCK_PDF=1 node scripts/qa/bundle-ui.mjs first."""
+"""Offline UI regression. Run QA_PAYMENTS=1 QA_MOCK_PDF=1 node scripts/qa/bundle-ui.mjs first."""
 from pathlib import Path
 import csv, os
 from playwright.sync_api import sync_playwright

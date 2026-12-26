@@ -42,7 +42,7 @@ with sync_playwright() as p:
         assert page.get_by_text('2,160\u5186',exact=True).is_visible()
         assert page.get_by_text('\u7a0e\u533a\u5206\u30fb\u91d1\u984d\u8981\u78ba\u8a8d',exact=False).count()>0
         page.screenshot(path=str(OUT/'history-fixed.png'),full_page=True)
-        page.get_by_text('DEL-LEGACY-0',exact=False).first.click()
+        page.locator('.history-open[aria-label^="DEL-LEGACY-0 "]').click()
         assert page.get_by_text('68,000\u5186',exact=True).is_visible()
         assert page.get_by_text('15,000\u5186',exact=True).is_visible()
         assert page.get_by_role('button',name='PDFを出力',exact=True).is_disabled()

@@ -1,7 +1,8 @@
+import {DocumentDownloads} from './SalesTools.jsx';
 import {PcaExportPreview} from './PcaExportPreview.jsx';
 import {DateShortcuts} from './DateShortcuts.jsx';
 
-export function HistoryExportPanel({userId,downloadAllBillingDetails,previewMode,loading,batchBusy,loadError,batchResult,count,bulkDownloading,
+export function HistoryExportPanel({userId,documents,co,downloadAllBillingDetails,previewMode,loading,batchBusy,loadError,batchResult,count,bulkDownloading,
   pcaFromMonth,pcaToMonth,setPcaFromMonth,setPcaToMonth,clearCheck,history,customers,products,announce}) {
   return <section id="history-export" className="history-export" aria-label="書類データの出力">
         <div className="history-export-section">
@@ -11,6 +12,8 @@ export function HistoryExportPanel({userId,downloadAllBillingDetails,previewMode
             {bulkDownloading?"CSV作成中…":`請求書・領収書（${count}件）`}
           </button>
         </div>
+        <DocumentDownloads masters={customers} {...{documents,co,announce}}
+          disabled={previewMode||loading||batchBusy||!!loadError||!!batchResult?.history||bulkDownloading}/>
         <div className="history-export-section">
           <strong>PCA仕訳（指定期間・読込済みの全取引先）</strong>
           <DateShortcuts months from={pcaFromMonth} to={pcaToMonth} onChange={({from,to})=>{setPcaFromMonth(from);setPcaToMonth(to);clearCheck();}}/>

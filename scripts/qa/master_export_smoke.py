@@ -93,6 +93,10 @@ with sync_playwright() as driver:
         assert search.is_visible()
         search.press('Enter')
         page.wait_for_selector('[aria-label="明細 1 の数量"]:focus')
+        page.locator('.price-history summary').click()
+        assert 'DOC-0' in page.locator('.price-history').inner_text()
+        assert 'DOC-3' not in page.locator('.price-history').inner_text()
+        page.locator('.price-history summary').click()
         assert page.get_by_label('明細 1 の単価').input_value()=='150'
         page.get_by_label('明細 1 の数量').fill('4')
         page.get_by_text('在庫不足の可能性',exact=False).wait_for()
@@ -252,7 +256,7 @@ with sync_playwright() as driver:
         btn('テスト商品').wait_for()
         assert actions().count('product')==1
         nav('請求・発行履歴')
-        page.locator('.history-open').filter(has_text='甲商店').first.click()
+        page.locator('.history-open[aria-label*="甲商店"]').first.click()
         page.evaluate('window.__fixtures.failHistory=true')
         before=len(actions())
         btn('請求書に変換').evaluate('(el)=>{el.click();el.click()}')

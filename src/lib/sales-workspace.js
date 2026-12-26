@@ -20,14 +20,18 @@ export function salesReferences(history, customers, customer, date, excludeId) {
       const id = item?.productId;
       const day = item?.date || doc.date;
       if (!id || item.sourceDocumentId || !day || day>date || item.receiptTaxSummary || !(Number(item.qty)>0)) continue;
-      const ref = refs.get(id) || {count:0,last:'',previous:null};
+      const ref = refs.get(id) || {count:0,last:'',previous:null,prices:[]};
       if (day>ref.last) ref.last=day;
       if (exact && doc.customer===customer) {
         if (!seen.has(id)) ref.count++;
         const key = day+'|'+(doc.savedAt||'');
         if (Number(item.price)>0 && Number.isFinite(Number(item.price)) && item.unit &&
-          typeof item.taxIncluded==='boolean' && (!ref.previous || ref.previous.key<key)) {
-          ref.previous={key,day,unit:item.unit,price:Number(item.price),included:item.taxIncluded};
+          typeof item.taxIncluded==='boolean') {
+          const price={key,day,unit:item.unit,price:Number(item.price),included:item.taxIncluded};
+          if(!ref.previous || ref.previous.key<key)ref.previous=price;
+          ref.prices.push({...price,docNo:doc.docNo,qty:Number(item.qty)});
+          ref.prices.sort((a,b)=>b.key.localeCompare(a.key));
+          if(ref.prices.length>5)ref.prices.pop();
         }
       }
       seen.add(id);
