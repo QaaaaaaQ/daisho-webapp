@@ -1,3 +1,5 @@
+import {showPayments,operationsTitle,inventoryAlerts} from '../lib/workspace-operations.js';
+import {localDate} from '../lib/domain.js';
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { reconciliationFiles, invoiceDetails } from '../lib/reconciliation.js';
 import { WorkspaceNotice } from './WorkspaceUI.jsx';
@@ -29,7 +31,7 @@ export function OperationsView({db,products,documents,role,onDocumentsRefresh,pr
     setLoading(true);
     try {
       const [snapshot,entries]=await Promise.all([
-        db.getInventory(),db.getPayments(),refreshDocuments?onDocumentsRefresh():null
+        db.getInventory(),showPayments?db.getPayments():[],refreshDocuments?onDocumentsRefresh():null
       ]);
       if(request!==sequence.current)return false;
       setInventory(snapshot);
@@ -88,9 +90,12 @@ export function OperationsView({db,products,documents,role,onDocumentsRefresh,pr
   const feedback = section=>message?.section===section&&<WorkspaceNotice tone={message.tone}>{message.text}</WorkspaceNotice>;
   const createLocation=()=>{const name=window.prompt('倉庫名');if(name)action("lots",()=>db.createInventoryLocation(name));};
   const createLot=()=>action("lots",async()=>{await db.createInventoryLot({...lot,locationId});setLot({});});
-  const sections = [['reserve','予約・出庫'],['lots','ロット・入庫'],['payments','入金照合']];
+  const sections = [['reserve','予約・出庫'],['lots','ロット・入庫']];
+  if(showPayments)sections.push(['payments','入金照合']);
+  const today=localDate();
+  const alerts=useMemo(()=>inventoryAlerts(products,inventory.lots,today),[products,inventory.lots,today]);
   return <div className="operations-view">
-    <nav className="operations-jump" aria-label="在庫・入金の作業メニュー">
+    <nav className="operations-jump" aria-label={operationsTitle+"の作業メニュー"}>
       {sections.map(([id,label])=><a key={id} className="workspace-button" href={'#operations-'+id} onClick={event=>{
         event.preventDefault();
         const target=document.getElementById('operations-'+id);
@@ -100,11 +105,15 @@ export function OperationsView({db,products,documents,role,onDocumentsRefresh,pr
     </nav>
     <div className="operations-content">
     <fieldset className="operations-fields" disabled={busy||loading}>
-    {loading&&<WorkspaceNotice>{committed?'登録済みです。最新データを取得中…':'在庫・入金を読み込み中…'}</WorkspaceNotice>}
+    {loading&&<WorkspaceNotice>{committed?'登録済みです。最新データを取得中…':operationsTitle+'を読み込み中…'}</WorkspaceNotice>}
     {readError&&<WorkspaceNotice tone={committed?'warning':'error'}>
-      <span>{committed?'処理は完了しました。再登録せず、最新データを再読込してください。':'在庫・入金を確認してください。'} {readError}</span>
+      <span>{committed?'処理は完了しました。再登録せず、最新データを再読込してください。':operationsTitle+'を確認してください。'} {readError}</span>
       <button type="button" className="workspace-button" disabled={busy||loading} ref={retryButton} onClick={retryRead}>最新データを再読込</button>
     </WorkspaceNotice>}
+    {!loading&&!sourceBlocked&&!readError&&alerts.length>0&&<details className="inventory-alerts">
+      <summary>在庫要確認　{alerts.length}件</summary>
+      <ul>{alerts.map((alert,i)=><li key={i}>{alert}</li>)}</ul>
+    </details>}
     <section id="operations-reserve" className="operations-section" tabIndex={-1}>
       <h2>予約・出庫</h2>
       {feedback('reserve')}
@@ -136,7 +145,7 @@ export function OperationsView({db,products,documents,role,onDocumentsRefresh,pr
       <div className="operations-summary">{inventory.lots.map(l=><div key={l.id} style={{padding:'5px 0',borderTop:'1px solid #f1f5f9'}}>{l.products?.name} · {l.inventory_locations?.name} · {l.lot_code} · {l.on_hand_cases-l.reserved_cases}箱 / {(Number(l.on_hand_kg)-Number(l.reserved_kg)).toLocaleString()}kg使用可能 {l.expires_on?`· 期限 ${l.expires_on}`:''}</div>)}</div>
       {!loading&&!readError&&!inventory.lots.length&&<p>登録されたロットはありません。</p>}
     </section>
-    <section id="operations-payments" className="operations-section" tabIndex={-1}>
+    {showPayments&&<section id="operations-payments" className="operations-section" tabIndex={-1}>
       <h2>入金登録・手動照合</h2>
       {feedback('payments')}
       <p style={{fontSize:12,color:'#64748b'}}>入金は手入力し、請求書へ手動で割り当てて照合します。PCA売上仕訳は発行履歴から請求書明細を出力してください。</p>
@@ -161,7 +170,7 @@ export function OperationsView({db,products,documents,role,onDocumentsRefresh,pr
       <h3>請求書への割当</h3>
       {!loading&&!readError&&!payments.length&&<p>登録された入金はありません。</p>}
       <div className="operations-form"><label className="operations-labeled"><span>入金</span><select aria-label="入金" className="workspace-input" value={paymentId} onChange={e=>setPaymentId(e.target.value)}><option value="">入金を選択</option>{payments.map(p=><option key={p.id} value={p.id}>{p.payment_date} · {p.payer} · ¥{Number(p.amount).toLocaleString()}（未割当 ¥{outstanding(p).toLocaleString('ja-JP',{maximumFractionDigits:6})}）</option>)}</select></label><label className="operations-labeled"><span>請求書</span><select className="workspace-input" aria-label="請求書" value={invoiceId} onChange={e=>setInvoiceId(e.target.value)}><option value="">請求書を選択</option>{invoices.map(d=><option key={d.id} value={d.id}>{d.docNo} · {d.customer} · ¥{Number(d.taxSummary?.total??d.amount??0).toLocaleString()}</option>)}</select></label><label className="operations-labeled"><span>割当額</span><input className="workspace-input" type="number" min="1" aria-label="割当額" placeholder="割当額" value={allocation} onChange={e=>setAllocation(e.target.value)}/></label><button className="workspace-button is-primary" disabled={blocked||!!files.error||!canAllocate} onClick={()=>action('payments',async()=>{await db.allocatePayment(paymentId,invoiceId,allocation);setAllocation('');})}>手動で割当・照合</button></div>
-    </section>
+    </section>}
     </fieldset>
     </div>
   </div>;

@@ -3,6 +3,13 @@ const data=()=>window.__fixtures;
 const clone=v=>JSON.parse(JSON.stringify(v));
 export const supabase={auth:{getSession:async()=>({data:{session:data().session}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>{}},from:()=>({update:()=>({eq:async()=>({})})})};
 export const db={
+ getStocktakeLots:async()=>new Set((data().lots||[]).map(l=>l.product_id)),
+ listInputEvents:async()=>clone(data().events||[]),
+ applyStocktake:async(month,rows)=>{
+   window.__requests.push({p_action:'stocktake',month,rows});
+   for(const row of rows)data().products.find(p=>p.id===row.id).stock=row.actual;
+   return {changes:rows};
+ },
  getDocuments:async()=>{
   if(data().failHistory) throw new Error('test history failure');
   return clone(data().docs).map(mapDocument);
@@ -32,7 +39,7 @@ export const db={
  },
   isLoginOwner:async()=>false,getProductStatusAudit:async()=>[],recordInputEvent:async e=>{(data().audit??=[]).push(e)},
   getUserRole:async()=>'admin',getInventory:async()=>({
-    locations:[{id:'L',name:'テスト'}],lots:[],reservations:clone(data().reservations||[])
+    locations:[{id:'L',name:'テスト'}],lots:clone(data().lots||[]),reservations:clone(data().reservations||[])
   }),
   inventoryWorkflow:async(action,document_id)=>{
     window.__requests.push({p_action:action,document_id});

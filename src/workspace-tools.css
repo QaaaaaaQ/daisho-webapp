@@ -45,3 +45,28 @@
   .pca-log summary { min-height:44px; }
   .reconciliation-summary { gap:6px 12px; font-size:13px; }
 }
+.inventory-alerts { background:var(--warning-soft,#fffbeb); color:var(--warning,#92400e); padding:10px 14px; font-size:14px; }
+.inventory-alerts summary,.price-history summary { cursor:pointer; }
+.inventory-alerts ul { max-height:24vh; overflow:auto; padding-left:1.4em; }
+.price-history { margin:5px 0; font-size:12px; text-align:left; white-space:normal; color:var(--muted); }
+.price-history summary { color:var(--accent); }
+.price-history div { display:grid; gap:2px; padding:6px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.price-history strong { color:var(--text); }
+.inline-filters,.unbilled-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 14px; background:var(--subtle); font-size:13px; }
+.inline-filters .master-chip { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.unbilled-bar select,.pdf-customer { max-width:100%; min-width:0; }
+.unbilled-bar select { flex:1; min-width:min(150px,100%); }
+.unbilled-bar button[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); }
+.history-table .master-cell-filter,.events-table .master-cell-filter,.take-name .master-cell-filter {
+  text-align:left; overflow-wrap:anywhere; max-width:100%; white-space:normal; padding:2px 0; font:inherit; color:inherit;
+}
+.history-table .history-open { color:var(--accent); font-size:12px; border:1px solid var(--border); padding:3px 9px; border-radius:5px; }
+.history-table .master-cell-filter[aria-pressed=true] { color:var(--accent); }
+.take-head .master-sort { padding:0; font-size:inherit; }
+.take-row input { scroll-margin-block:52px 12px; }
+@media(max-width:760px){
+  .unbilled-bar,.inline-filters { padding:4px 8px; max-height:20dvh; overflow:auto; flex-shrink:0; }
+  .history-table .master-cell-filter,.events-table .master-cell-filter { min-height:28px; }
+  .history-table .history-open { min-height:32px; }
+  .events-workspace .product-mobile-sort { display:flex; gap:6px; }
+}

@@ -15,6 +15,8 @@ import { HomeDashboard, VoidDocumentModal } from "./components/WorkflowPanels.js
 import { isBillable, documentStatus } from "./lib/workflow-client.js";
 import { documentTax } from "./lib/money.js";
 import { confirmLegacyPdfAmounts, taxCorrectionPreview } from "./lib/operations.js";
+import {operationsTitle,unbilledGroups} from './lib/workspace-operations.js';
+import {UnbilledBar,PriceHistory} from './components/SalesTools.jsx';
 import { OperationsView } from "./components/OperationsPanels.jsx";
 import { InputEventsPanel } from "./components/InputEventsPanel.jsx";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -44,7 +46,7 @@ import {ProductsView,CustomersView} from './components/MasterViews.jsx';
 import {useDirectResult} from './components/DirectResult.jsx';
 import {TaskNotice} from './components/TaskNotice.jsx';
 import {HistoryExportPanel} from './components/HistoryExportPanel.jsx';
-import {useSort,SortHeading,SortPicker} from './components/WorkspaceTable.jsx';
+import {useSort,SortHeading,SortPicker,useCellFilters} from './components/WorkspaceTable.jsx';
 import {sortDisplay} from './lib/table-layout.js';
 import './workspace-tools.css';
 
@@ -126,7 +128,7 @@ function ItemsEditor({ editableName=false, items, products, onChange, docType="�
           {items.map((it,i)=>{
             const selected=itemProductSelection(it,products);
             const product=products.find(p=>p.id===selected);
-            const previous=refs.get(it.productId)?.previous;
+            const reference=refs.get(it.productId);
             return <tr key={i} className={openLines.includes(i)?"is-expanded":undefined} style={{ borderBottom:"1px solid #f0f0f0" }}>
             <td style={{ padding:"3px 4px" }}><input style={{ ...INP, width:110, fontSize:11, padding:"4px 5px" }} type="date" aria-label={`明細 ${i+1} の日付`} value={it.date||""} onChange={e=>upd(i,"date",e.target.value)}/></td>
             <td style={{ padding:"3px 4px" }}>
@@ -137,7 +139,7 @@ function ItemsEditor({ editableName=false, items, products, onChange, docType="�
                 </button>
                 {it.name&&<button className="workspace-button" type="button" aria-label={`明細 ${i+1} の品名を解除`} onClick={()=>onChange(items.map((row,j)=>j===i?{...row,...draftItem(row.date,docType),productId:undefined,productCode:undefined}:row))}>×</button>}
               </div>
-              {previous&&<span className="item-name-full">前回 ¥{previous.price.toLocaleString('ja-JP',{maximumFractionDigits:6})} / {previous.unit}（{previous.included?'税込':'税抜'}・{previous.day}）</span>}
+              {reference?.previous&&<PriceHistory key={customer+it.productId} reference={reference}/>}
               {product?.stock!=null && product.unit && it.unit===product.unit && !excludeId &&
                 docType!=='見積書' && Number(it.qty)>0 && requested.get(it.productId)>Number(product.stock)+1e-9 &&
                 <span className="history-warning">在庫不足の可能性　現在庫 {product.stock} {product.unit}</span>}
@@ -693,7 +695,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const byDoc=useMemo(()=>new Map(index.map(row=>[row.doc,row])),[index]);
   const staff=useMemo(()=>[...new Set(history.map(d=>d.savedBy||d.savedByEmail).filter(Boolean))].sort(),[history]);
   const viewFor = doc => byDoc.get(doc)?.view || historyDocumentView(doc);
-  const canBill = doc => isBillable(doc) && !viewFor(doc).issue;
+  const canBill = doc => isBillable(doc) && !viewFor(doc).issue && viewFor(doc).items.length>0;
   const excludedLegacyDocument = sel?.docNo === "DEL-9102950006";
   const selectedView = sel ? viewFor(sel) : null;
   const amountLabel = view => view.total == null ? "\u8981\u78ba\u8a8d" : fm(view.total) + "\u5186";
@@ -735,8 +737,15 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
     }
   }
 
-  const filt = useMemo(()=>filterHistory(index,{status:statusFilter,type:typeFilter,customer:customerFilter,query:q,extra}),
-    [index,statusFilter,typeFilter,customerFilter,q,extra]);
+  const [priorOnly,setPriorOnly]=useState(false);
+  const month=tod().slice(0,7);
+  const cells=useCellFilters({customer:'取引先',docType:'書類',docNo:'書類番号',date:'日付',status:'状態',savedBy:'担当者',subject:'件名'},
+    (doc,key)=>key==='status'?documentStatus(doc):key==='subject'?displayInvoiceSubject(doc):doc[key]);
+  const filt = useMemo(()=>{
+    const result=filterHistory(index,{status:statusFilter,type:typeFilter,customer:customerFilter,query:q,extra});
+    return result.filter(d=>cells.matches(d)&&(!priorOnly||statusFilter!=='billable'||(d.date&&d.date.slice(0,7)<month)));
+  },[index,statusFilter,typeFilter,customerFilter,q,extra,cells.filters,priorOnly,month]);
+  const groups=useMemo(()=>statusFilter==='billable'?unbilledGroups(filt,month):[],[statusFilter,filt,month]);
   const {order,sort}=useSort();
   // Keep the original filtered order for both CSV and invoice source selection.
   const displayed=useMemo(()=>sortDisplay(filt,order,(doc,key)=>{
@@ -748,6 +757,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const checkedList = filt.filter(h=>checked[h.id] && canBill(h));
   const bulkDocs = filt.filter(h=>!h.voidedAt&&(h.docType==="請求書"||h.docType==="領収書"));
   const checkedCustomers = [...new Set(checkedList.map(h=>h.customer))];
+  const ambiguousBuyer=checkedCustomers.length===1&&customers.filter(c=>c.name===checkedCustomers[0]).length>1;
   const customerOptions = [...new Set((history||[]).map(h=>h.customer).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));
   const selectable = filt.filter(canBill);
   const allVisibleSelected = selectable.length>0 && selectable.every(h=>checked[h.id]);
@@ -758,6 +768,10 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   });
   const toggleCheck = (id, e) => { e.stopPropagation(); setChecked(c=>({...c,[id]:!c[id]})); };
   const clearCheck = () => setChecked({});
+  useEffect(()=>{clearCheck();},[cells.filters]);
+  const filterCustomer=name=>{
+    setCustomerFilter(name);clearCheck();
+  };
 
   const downloadAllBillingDetails = async () => {
     if(previewMode){announce('スタッフ画面の確認中は出力できません。');return;}
@@ -799,9 +813,10 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
 
 
   const batchToInvoice = async () => {
-    if (previewMode||checkedList.length===0||batchLock.current) return;
+    if (previewMode||loading||loadError||batchResult?.history||checkedList.length===0||batchLock.current) return;
     setBatchError("");
     if (checkedList.some(d=>d.docType!=="納品書")) { setBatchError("納品書だけを選択してください"); return; }
+    if (ambiguousBuyer || !checkedCustomers[0]) { setBatchError("取引先を一意に確認できません。"); return; }
     if (checkedCustomers.length>1) { setBatchError("同じ取引先の納品書のみ選択してください"); return; }
     const customer = checkedCustomers[0];
     const allItems = checkedList
@@ -903,7 +918,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
   const filterCount = Number(Boolean(customerFilter)) + Number(typeFilter!=="全て") + Number(statusFilter!=="active");
   const reviewCount = filt.filter(doc=>viewFor(doc).issue).length;
   const resetFilters = ()=>{
-    setQ("");setCustomerFilter("");setTypeFilter("全て");setStatusFilter("active");setExtra(noFilters);clearCheck();
+    cells.reset();setPriorOnly(false);setQ("");setCustomerFilter("");setTypeFilter("全て");setStatusFilter("active");setExtra(noFilters);clearCheck();
   };
 
   if(syncIssue)return <TaskNotice notice={syncIssue} clear={setSyncIssue}>
@@ -932,7 +947,7 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           </select>
           <SortPicker label="履歴" columns={[["customer","取引先"],["date","日付"],["status","状態"],["total","金額"]]} order={order} sort={sort} standard/>
           <select aria-label="状態" className="workspace-input" value={statusFilter}
-            onChange={e=>{setStatusFilter(e.target.value);clearCheck();}}>
+            onChange={e=>{setStatusFilter(e.target.value);setPriorOnly(false);clearCheck();}}>
             <option value="active">有効な書類</option><option value="billable">未請求の納品書</option>
             <option value="review">在庫要確認</option>
             <option value="voided">取消済みのみ</option><option value="converted">変換済みのみ</option>
@@ -947,13 +962,13 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           onClick={()=>{setAdvanced(!advanced);setFilterOpen(false);setExportOpen(false);}}>
           詳細条件{extraCount>0&&` (${extraCount})`}
         </WorkspaceButton>
-        {(extraCount>0||filterCount>0||q)&&<WorkspaceButton onClick={resetFilters}>全解除</WorkspaceButton>}
+        {(extraCount>0||filterCount>0||q||cells.chips)&&<WorkspaceButton onClick={resetFilters}>全解除</WorkspaceButton>}
         {order.key&&<WorkspaceButton onClick={()=>sort("")}>標準順</WorkspaceButton>}
         <span className="history-result-count">{filt.length}件表示
           {extra.issue&&<strong className="issue-filter">{extra.issue==="review"?"税区分・金額要確認":
             (extra.issue==="pca"?"領収書 PCA要確認":"領収金額不一致")+" "+pcaFromMonth+(pcaFromMonth===pcaToMonth?"":" ～ "+pcaToMonth)}</strong>}
           <span>／ 本日{totalToday}件</span></span>
-        <button type="button" className="workspace-button" aria-pressed={batchMode} disabled={previewMode||batchBusy||!!batchResult?.history}
+        <button type="button" className="workspace-button" aria-pressed={batchMode} disabled={previewMode||loading||!!loadError||batchBusy||!!batchResult?.history}
           onClick={()=>{setBatchMode(mode=>!mode);clearCheck();}}>
           <WorkspaceIcon name="check"/>{batchMode?"選択を終了":"複数選択"}
         </button>
@@ -962,7 +977,12 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           <WorkspaceIcon name="download"/>出力
         </button>
       </div>
-      {exportOpen&&<HistoryExportPanel userId={user.id} count={bulkDocs.length} {...{downloadAllBillingDetails,previewMode,loading,
+      {cells.chips}
+      {statusFilter==='billable'&&!advanced&&!exportOpen&&!loading&&!loadError&&!batchMode&&
+        <UnbilledBar {...{groups,month,priorOnly}} onPrior={()=>{setPriorOnly(!priorOnly);clearCheck();}}
+          onPick={filterCustomer} disabled={previewMode||loading||!!loadError||batchBusy||!!batchResult?.history}
+          onSelect={()=>{setBatchMode(true);setChecked(Object.fromEntries(selectable.map(d=>[d.id,true])));}}/>}
+      {exportOpen&&<HistoryExportPanel documents={displayed} co={co} userId={user.id} count={bulkDocs.length} {...{downloadAllBillingDetails,previewMode,loading,
         batchBusy,loadError,batchResult,bulkDownloading,pcaFromMonth,pcaToMonth,setPcaFromMonth,setPcaToMonth,
         clearCheck,history,customers,products,announce}}/>}
       {batchResult&&<WorkspaceNotice tone={batchResult.history||batchResult.pdf?'warning':'success'}>
@@ -984,9 +1004,9 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
           {allVisibleSelected?"表示中の選択解除":"表示中を一括選択"}（{selectable.length}件）
         </button>
         {checkedList.length>0&&<>
-          <button type="button" className="workspace-button is-primary" onClick={()=>{setBatchError("");setBatchModal(true);}}>請求書まとめ発行</button>
+          <button type="button" className="workspace-button is-primary" disabled={loading||!!loadError||checkedCustomers.length!==1||!checkedCustomers[0]||ambiguousBuyer} onClick={()=>{setBatchError("");setBatchModal(true);}}>請求書まとめ発行</button>
           <button type="button" className="workspace-button" onClick={clearCheck}>クリア</button>
-          <span className={checkedCustomers.length>1?'history-warning':''}>{checkedCustomers.length===1
+          <span className={checkedCustomers.length>1||ambiguousBuyer?'history-warning':''}>{ambiguousBuyer?'同名の取引先が複数あります':checkedCustomers.length===1
             ? checkedCustomers[0] : `取引先が混在しています（${checkedCustomers.join("・")}）`}</span>
         </>}
       </div>}
@@ -1016,25 +1036,25 @@ function HistoryView({ history, setHistory, co, products, setProducts, customers
                 {batchMode&&<td className="history-select-cell"><input type="checkbox" checked={Boolean(checked[doc.id])}
                   aria-label={`${doc.docNo} を選択`} disabled={!canBill(doc)} onChange={event=>toggleCheck(doc.id,event)}/></td>}
                 <td className="history-identity">
-                  <div className="history-title"><span className="history-kind">{doc.docType}</span>
-                    {batchMode?<span>{doc.customer}</span>:<button type="button" className="history-open"
-                      aria-label={`${doc.docNo} ${doc.customer} の詳細`} onClick={event=>{event.stopPropagation();openDetail(doc);}}>
-                      {doc.customer}
-                    </button>}
+                  <div className="history-title">
+                    <span className="history-kind">{cells.cell(doc,'docType')}</span>
+                    {cells.cell(doc,'customer')}
+                    {!batchMode&&<button type="button" className="history-open"
+                      aria-label={`${doc.docNo} ${doc.customer} の詳細`} onClick={event=>{event.stopPropagation();openDetail(doc);}}>詳細</button>}
                   </div>
-                  <div className="history-meta"><span>{doc.docNo}</span><span className="history-date-mobile">{doc.date}</span>
-                    {doc.subject&&<span>{displayInvoiceSubject(doc)}</span>}</div>
-                  <div className="history-status-mobile">{documentStatus(doc)}</div>
+                  <div className="history-meta">{cells.cell(doc,'docNo')}<span className="history-date-mobile">{cells.cell(doc,'date')}</span>
+                    {doc.subject&&cells.cell(doc,'subject')}</div>
+                  <div className="history-status-mobile">{cells.cell(doc,'status')}</div>
                   {!batchMode&&!previewMode&&!doc.voidedAt&&!view.issue&&
                     <button type="button" className="quick-copy" aria-label={`${doc.docNo} から新規作成`}
                       onClick={e=>{e.stopPropagation();copyDoc(doc);}}>コピー作成</button>}
                   {pcaIssue&&<div className="history-warning">PCA未出力：{pcaIssue}</div>}
                 </td>
-                <td className="history-date-cell">{doc.date}</td>
-                <td className="history-status-cell">{documentStatus(doc)}</td>
+                <td className="history-date-cell">{cells.cell(doc,'date')}</td>
+                <td className="history-status-cell">{cells.cell(doc,'status')}</td>
                 <td className="history-amount"><strong>{amountLabel(view)}</strong>
                   {view.issue&&<span className="history-warning">{view.total!=null?"保存額（参考）":view.label}</span>}
-                  {doc.savedBy&&<span>{doc.savedBy}</span>}
+                  {doc.savedBy&&<span>{cells.cell(doc,'savedBy')}</span>}
                 </td>
               </tr>;
             })}</tbody>
@@ -1398,10 +1418,10 @@ function BusinessApp({session,role,owner}) {
   const todayCount = (visibleHistory||[]).filter(h=>h.savedAt?.slice(0,10)===tod()).length;
   const tabs = [
     ["home","今日の業務"],["chat","販売"],["history","請求・発行履歴"],
-    ["products","在庫・商品"],...(effectiveRole==="admin"?[["stocktake","月末棚卸"]]:[]),["operations","在庫・入金連携"],["masters","マスター・設定"],...(owner&&!previewUser?[["approvals","ログイン承認"]]:[]),
+    ["products","在庫・商品"],...(effectiveRole==="admin"?[["stocktake","月末棚卸"]]:[]),["operations",operationsTitle],["masters","マスター・設定"],...(owner&&!previewUser?[["approvals","ログイン承認"]]:[]),
   ];
   const titles = {chat:"書類作成（AI・直接入力）",history:"請求・発行履歴",products:"商品マスター",
-    customers:"顧客マスター",settings:"設定",operations:"在庫・入金連携"};
+    customers:"顧客マスター",settings:"設定",operations:operationsTitle};
   const activeTitle = titles[tab] || tabs.find(([id])=>id===tab)?.[1];
 
   return <div className="app-shell workspace-shell workspace-theme">
