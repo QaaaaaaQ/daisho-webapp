@@ -1,7 +1,7 @@
 import {PcaExportPreview} from './PcaExportPreview.jsx';
 import {DateShortcuts} from './DateShortcuts.jsx';
 
-export function HistoryExportPanel({downloadAllBillingDetails,previewMode,loading,batchBusy,loadError,batchResult,count,bulkDownloading,
+export function HistoryExportPanel({userId,downloadAllBillingDetails,previewMode,loading,batchBusy,loadError,batchResult,count,bulkDownloading,
   pcaFromMonth,pcaToMonth,setPcaFromMonth,setPcaToMonth,clearCheck,history,customers,products,announce}) {
   return <section id="history-export" className="history-export" aria-label="書類データの出力">
         <div className="history-export-section">
@@ -23,7 +23,7 @@ export function HistoryExportPanel({downloadAllBillingDetails,previewMode,loadin
           {previewMode ? <p>スタッフ画面の確認中は出力できません。</p>
             : loading || loadError || batchResult?.history || batchBusy
               ? <p role="status">{loading||batchBusy?'更新中…':'最新の発行履歴を再読込してください。'}</p>
-              : <PcaExportPreview history={history} customers={customers} products={products}
+              : <PcaExportPreview key={userId} userId={userId} history={history} customers={customers} products={products}
                   from={pcaFromMonth} to={pcaToMonth} announce={announce}/>}
         </div>
       </section>;
